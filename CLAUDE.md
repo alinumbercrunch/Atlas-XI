@@ -23,6 +23,9 @@ minutes-weighted, league-adjusted rating. Two views: **Best XI** and **Browse & 
   `match.js` (accent-aware name+club matcher), `ingest.js` (matches + player_match_stats), `run.js`
   (`npm run sofa:stats`), `images.js` (`sofa:images`), `history.js` (per-season aggregates → `player_season_stats`,
   `npm run sofa:history`), `verify.js` (Phase 0 proof), `__fixtures__/` (saved JSON)
+- `scrapers/wikimedia/photos.js` — free-licensed player photos (`npm run photos`, ETL stage `photos`): Wikidata
+  Transfermarkt ID (P2446) → photo (P18) → Commons licence/author; only CC0/PD/CC BY/CC BY-SA kept, credited
+  (`player_photos` table, files in `web/public/photos/`). Wikimedia policy: honest User-Agent with contact, ~1 req/s.
 - `db/` — SQLite via `better-sqlite3`: `schema.sql`, `index.js` (`getDb`/`initSchema`, in-memory via `:memory:`;
   `initSchema` also runs the **column migration** — new columns go in its `ADDED_COLUMNS`, since `CREATE TABLE IF
 NOT EXISTS` never alters an existing DB), `matchStats.js` (**single source** for the ~30 detailed per-match stat
@@ -62,8 +65,9 @@ registers the "Atlas XI nightly" scheduled task (03:30, current user, missed run
 run small, so it is safe to run daily.
 
 **Public site:** https://atlas-xi.pages.dev (Cloudflare Pages project `atlas-xi`). `npm run deploy` builds with
-`ATLAS_PUBLIC=1` into `web/dist-public` (initials instead of SofaScore's photos — copyright), refuses to upload if
-any photo is present/referenced, then runs `wrangler pages deploy`; `-- --dry-run` verifies only. Needs a one-time
+`ATLAS_PUBLIC=1` into `web/dist-public` (free Commons photos or initials — never SofaScore's: copyright), prunes
+Commons photos no page shows (every shown one is credited on its player page + About), refuses to upload SofaScore
+photos or uncredited/non-image files, then runs `wrangler pages deploy`; `-- --dry-run` verifies only. Needs a one-time
 `npx wrangler login` on the machine. Gotcha: wrangler 4.15x delegates `pages` commands to Workers; creating the
 project needed `pages project create --force` once — don't pass `--force` to later commands.
 **Security headers** live in `web/public/_headers` (strict CSP: `'self'` only, no `'unsafe-inline'`; HSTS, DENY
@@ -125,8 +129,8 @@ Status line below. Keep it current so it stays trustworthy; don't let it drift f
 
 **All 6 phases ✅** — SofaScore access · schema+seed · TM discovery+eligibility · SofaScore stats · rating engine+Best XI ·
 ETL orchestration · Astro frontend (Best XI + Browse). Plus: auto season rollover, detailed position stats
-(player card + Browse sort), low-profile incremental scraping, per-match made/total columns in the match log, value-independent TM discovery, public site on Cloudflare Pages with strict security headers. 171 tests. Tooling: ESLint, Prettier, Husky, Vitest.
-**Run it:** `npm run etl` (populate: discover → stats → clubmap → rate → images) → `npm run web:build` (or `web:dev`).
+(player card + Browse sort), low-profile incremental scraping, per-match made/total columns in the match log, value-independent TM discovery, public site on Cloudflare Pages with strict security headers and credited Wikimedia Commons photos. 188 tests. Tooling: ESLint, Prettier, Husky, Vitest.
+**Run it:** `npm run etl` (populate: discover → stats → history → clubmap → rate → images → photos) → `npm run web:build` (or `web:dev`).
 Browse labels a player by his **current club's league** (TM competition map); score still reflects actual minutes.
 **v1 is feature-complete.** Likely next work: a full data populate (long scrape), tuning coefficients/baseline/K,
 club→league mapping, SSR API endpoints if live data is wanted, deploy.
