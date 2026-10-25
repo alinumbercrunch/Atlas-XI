@@ -4,6 +4,9 @@ import { defineConfig } from "astro/config";
 // (kept external so the native module isn't bundled). fs.allow lets us import the
 // shared rating/ code and read ../data from the repo root.
 export default defineConfig({
+  // The public build (ATLAS_PUBLIC=1, scripts/deploy.js) goes to its own folder so the
+  // local site in dist/ — with player photos — is never overwritten by it.
+  outDir: process.env.ATLAS_PUBLIC === "1" ? "./dist-public" : "./dist",
   i18n: {
     locales: ["en", "fr"],
     defaultLocale: "en",

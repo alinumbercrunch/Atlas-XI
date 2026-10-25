@@ -6,6 +6,7 @@ coverage/
 
 # Astro build output & cache
 web/dist/
+web/dist-public/
 web/.astro/
 
 # Downloaded player images (regenerable via npm run sofa:images)

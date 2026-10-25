@@ -13,4 +13,8 @@ describe("avatar helpers", () => {
     expect(playerImage(0)).toBeNull();
     expect(playerImage(99999999)).toBeNull(); // no downloaded file for this id
   });
+
+  it("playerImage never references a photo in the public build", () => {
+    expect(playerImage(99999999, { publicBuild: true })).toBeNull();
+  });
 });

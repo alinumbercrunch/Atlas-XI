@@ -14,7 +14,8 @@
     "sofa:history": "node scrapers/sofascore/history.js",
     "rate": "node rating/run.js",
     "etl": "node etl/run.js",
-    "nightly": "npm run etl && npm run web:build",
+    "nightly": "npm run etl && npm run web:build && npm run deploy",
+    "deploy": "node scripts/deploy.js",
     "web:dev": "astro dev --root web",
     "web:build": "astro build --root web",
     "web:preview": "astro preview --root web",
@@ -59,6 +60,12 @@
     "lint-staged": "^16.4.0",
     "prettier": "^3.9.5",
     "prettier-plugin-astro": "^0.14.1",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "wrangler": "4.150.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "undici": "7.30.1"
+    }
   }
 }
