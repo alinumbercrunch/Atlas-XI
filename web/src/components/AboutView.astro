@@ -1,13 +1,14 @@
 ---
 import Base from "../layouts/Base.astro";
 import { db } from "../lib/db.js";
-import { getLeagues, getSummary } from "../lib/queries.js";
+import { getLeagues, getSummary, getCurrentSeason } from "../lib/queries.js";
 import { useT } from "../lib/i18n.js";
 
 const { lang = "en" } = Astro.props;
 const t = useT(lang);
 const leagues = getLeagues(db);
 const s = getSummary(db);
+const season = getCurrentSeason(db)?.label ?? "—";
 ---
 
 <Base title={t("nav_about")} lang={lang}>
@@ -79,7 +80,7 @@ const s = getSummary(db);
     <p set:html={t("about_s5_p")} />
   </section>
 
-  <p class="src">{t("about_src", { eligible: s.eligible, leagues: leagues.length })}</p>
+  <p class="src">{t("about_src", { eligible: s.eligible, leagues: leagues.length, season })}</p>
 
   <style>
     .card {

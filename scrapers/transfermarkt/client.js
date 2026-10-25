@@ -3,10 +3,20 @@ const { parseSearch, parseProfile } = require("./parse");
 
 const BASE = "https://www.transfermarkt.com";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const isRefusal = (err) => err?.status === 403 || err?.status === 429;
+
+// Thrown when Transfermarkt keeps refusing us (403/429 after retries): callers stop the
+// run rather than grinding through hundreds of refused requests.
+class TransfermarktStopError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "TransfermarktStopError";
+  }
+}
 
 // Polite, resilient Transfermarkt client: throttles requests, retries transient
-// failures with backoff, and returns parsed data. The HTTP layer is injectable
-// (opts.fetchImpl) so it can be unit-tested against fixtures without live network.
+// failures with backoff, stops on a persistent refusal, and returns parsed data. The
+// HTTP layer is injectable (opts.fetchImpl) so it can be unit-tested without network.
 class TransfermarktClient {
   constructor(opts = {}) {
     this.base = opts.base || BASE;
@@ -14,6 +24,7 @@ class TransfermarktClient {
     this.jitter = opts.jitter ?? Math.round(this.delay * 0.5); // random extra wait, 0..jitter
     this.retries = opts.retries ?? 3;
     this.backoff = opts.backoff ?? 800; // ms, multiplied by attempt number
+    this.refusalBackoff = opts.refusalBackoff ?? 30000; // ms, × attempt, after a 403/429
     this.timeout = opts.timeout ?? 20000; // ms per request
     this.fetchImpl = opts.fetchImpl || fetchWithHeaders;
     this._nextAt = 0; // earliest timestamp the next request may start
@@ -37,8 +48,13 @@ class TransfermarktClient {
         return await this.fetchImpl(url, { signal });
       } catch (err) {
         lastErr = err;
-        if (attempt < this.retries) await sleep(this.backoff * attempt);
+        if (attempt < this.retries) {
+          await sleep((isRefusal(err) ? this.refusalBackoff : this.backoff) * attempt);
+        }
       }
+    }
+    if (isRefusal(lastErr)) {
+      throw new TransfermarktStopError(`Transfermarkt refused us (${lastErr.status}) for ${url}`);
     }
     throw new Error(
       `Transfermarkt GET failed after ${this.retries} attempts: ${url}\n${lastErr?.message}`,
@@ -62,10 +78,12 @@ class TransfermarktClient {
     return { ...profile, tmId: String(tmId), slug: slug || null };
   }
 
-  // Fetch one page of the "most valuable players" list for a nationality (raw HTML).
-  async listMostValuable(landId, page = 1) {
+  // Fetch one page of the "most valuable players" list for a nationality (raw HTML),
+  // optionally narrowed to one TM position (spielerposition_id).
+  async listMostValuable(landId, page = 1, { positionId } = {}) {
     if (!landId) throw new Error("listMostValuable requires a landId");
-    const url = `${this.base}/spieler-statistik/wertvollstespieler/marktwertetop?land_id=${landId}&page=${page}`;
+    const position = positionId ? `&spielerposition_id=${positionId}` : "";
+    const url = `${this.base}/spieler-statistik/wertvollstespieler/marktwertetop?land_id=${landId}${position}&page=${page}`;
     return this._get(url);
   }
 
@@ -78,4 +96,4 @@ class TransfermarktClient {
   }
 }
 
-module.exports = { TransfermarktClient, BASE };
+module.exports = { TransfermarktClient, TransfermarktStopError, BASE };

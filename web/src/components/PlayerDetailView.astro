@@ -5,6 +5,13 @@ import { getPlayer, getLeagues, getPlayerSeasons } from "../lib/queries.js";
 import { playerImage, initials } from "../lib/avatar.js";
 import { useT, localePath } from "../lib/i18n.js";
 import { last5 } from "../lib/chart.js";
+import {
+  formatStat,
+  formatCounts,
+  ratioCounts,
+  ratioStats,
+  MIN_STAT_MINUTES,
+} from "../lib/stats.js";
 import FormChart from "./FormChart.astro";
 import CareerChart from "./CareerChart.astro";
 
@@ -24,6 +31,9 @@ const elig =
     : t("elig_eligible");
 const leagueMatches = p ? p.matchLog.filter((m) => m.league) : [];
 const cupMatches = p ? p.matchLog.filter((m) => !m.league) : [];
+// Per-match made/total columns for the position's success-rate stats (e.g. dribbles 3/5),
+// shown only once some match actually has detailed stats.
+const ratioCols = p && p.matchLog.some((m) => m.stats) ? ratioStats(p.position) : [];
 ---
 
 <Base title={p ? p.name : t("nav_bestxi")} lang={lang}>
@@ -121,6 +131,33 @@ const cupMatches = p ? p.matchLog.filter((m) => !m.league) : [];
           </p>
         </section>
 
+        {p.stats.length > 0 && (
+          <section class="card">
+            <h2>
+              {t("stats_h", { pos: p.position })}
+              <span class="info" tabindex="0" data-tip={t("stats_tip")}>
+                i
+              </span>
+            </h2>
+            {p.statMinutes >= MIN_STAT_MINUTES ? (
+              <>
+                <div class="statgrid">
+                  {p.stats.map((s) => (
+                    <div class="stat">
+                      <b>{formatStat(s.id, s.value)}</b>
+                      <span>{t(`stat_${s.id}`)}</span>
+                      {s.counts && <small>{formatCounts(s.counts)}</small>}
+                    </div>
+                  ))}
+                </div>
+                <p class="fine">{t("stats_note", { min: p.statMinutes })}</p>
+              </>
+            ) : (
+              <p class="fine">{t("stats_thin", { min: MIN_STAT_MINUTES })}</p>
+            )}
+          </section>
+        )}
+
         <CareerChart seasons={seasons} lang={lang} />
 
         <FormChart matchLog={p.matchLog} avg={p.wavg} lang={lang} />
@@ -137,34 +174,34 @@ const cupMatches = p ? p.matchLog.filter((m) => !m.league) : [];
                   <th class="num">{t("c_min")}</th>
                   <th class="num">{t("c_g")}</th>
                   <th class="num">{t("c_a")}</th>
+                  {ratioCols.map((id) => (
+                    <th class="num" title={t(`stat_${id}`)}>
+                      {t(`ratio_${id}`)}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {leagueMatches.map((m) => (
-                  <tr>
-                    <td>{m.date}</td>
-                    <td>{m.competition}</td>
-                    <td class="num">{m.rating != null ? m.rating.toFixed(1) : "—"}</td>
-                    <td class="num">{m.minutes}</td>
-                    <td class="num">{m.goals}</td>
-                    <td class="num">{m.assists}</td>
-                  </tr>
-                ))}
-                {cupMatches.map((m) => (
-                  <tr class="excluded-row">
+                {[...leagueMatches, ...cupMatches].map((m) => (
+                  <tr class={m.league ? undefined : "excluded-row"}>
                     <td>{m.date}</td>
                     <td>
-                      {m.competition} <span class="ex">{t("excluded_tag")}</span>
+                      {m.competition}
+                      {!m.league && <span class="ex">{t("excluded_tag")}</span>}
                     </td>
                     <td class="num">{m.rating != null ? m.rating.toFixed(1) : "—"}</td>
                     <td class="num">{m.minutes}</td>
                     <td class="num">{m.goals}</td>
                     <td class="num">{m.assists}</td>
+                    {ratioCols.map((id) => (
+                      <td class="num">{formatCounts(ratioCounts(id, m.stats))}</td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {ratioCols.length > 0 && <p class="fine">{t("ratio_note")}</p>}
           {cupMatches.length > 0 && <p class="fine">{t("cup_note")}</p>}
         </section>
       </>
@@ -344,6 +381,32 @@ const cupMatches = p ? p.matchLog.filter((m) => !m.league) : [];
     }
     .step.final b {
       color: var(--green);
+    }
+    .statgrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 0.5rem;
+    }
+    .stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.6rem 0.8rem;
+    }
+    .stat b {
+      display: block;
+      font-size: 1.25rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat span {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .stat small {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
     }
     .op {
       display: flex;

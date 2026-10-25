@@ -2,10 +2,8 @@
 //   search player -> player detail -> recent matches -> per-match rating + minutes
 const { chromium } = require("playwright");
 
-const API = "https://api.sofascore.com/api/v1";
-const UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-  "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+const { API } = require("./client");
+const { chromeUserAgent } = require("../../lib/userAgent");
 
 async function apiGet(page, url) {
   const resp = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -20,7 +18,9 @@ async function apiGet(page, url) {
 
 async function main() {
   const browser = await chromium.launch({ headless: true });
-  const page = await (await browser.newContext({ userAgent: UA, locale: "en-US" })).newPage();
+  const page = await (
+    await browser.newContext({ userAgent: chromeUserAgent(browser.version()), locale: "en-US" })
+  ).newPage();
   const step = async (label, url) => {
     const { status, json } = await apiGet(page, url);
     await page.waitForTimeout(700);

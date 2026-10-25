@@ -10,6 +10,7 @@ import {
 } from "../lib/queries.js";
 import { playerImage, initials } from "../lib/avatar.js";
 import { useT, localePath } from "../lib/i18n.js";
+import { STAT_DEFS, POSITION_STATS, statValue, formatStat } from "../lib/stats.js";
 
 const { lang = "en" } = Astro.props;
 const t = useT(lang);
@@ -19,6 +20,23 @@ const leagues = getLeagues(db);
 const summary = getSummary(db);
 const leagueName = Object.fromEntries(leagues.map((l) => [l.id, l.name]));
 const fmtMv = (v) => (v ? "€" + (v / 1_000_000).toFixed(1).replace(/\.0$/, "") + "m" : "—");
+
+// Each stat's [value, display] per player, for client-side sorting by a stat.
+const statIds = Object.keys(STAT_DEFS);
+const statsAttr = (p) =>
+  JSON.stringify(
+    Object.fromEntries(
+      statIds.map((id) => {
+        const v = statValue(id, p.stats.sums, p.stats.minutes);
+        return [id, [v, formatStat(id, v)]];
+      }),
+    ),
+  );
+// Positions each stat matters for (a stat option is hidden for other positions).
+const statPositions = (id) =>
+  Object.keys(POSITION_STATS)
+    .filter((pos) => POSITION_STATS[pos].includes(id))
+    .join(" ");
 ---
 
 <Base title={t("browse_h1")} lang={lang}>
@@ -57,6 +75,17 @@ const fmtMv = (v) => (v ? "€" + (v / 1_000_000).toFixed(1).replace(/\.0$/, "")
               ))}
             </select>
           </label>
+          <label>
+            {t("sort_by")}
+            <select id="f-sort">
+              <option value="">{t("sort_score")}</option>
+              {statIds.map((id) => (
+                <option value={id} data-pos={statPositions(id)} data-lower={STAT_DEFS[id].lower}>
+                  {t(`stat_${id}`)}
+                </option>
+              ))}
+            </select>
+          </label>
           <span class="count" id="count" data-label={t("players_word")}>
             {players.length} {t("players_word")}
           </span>
@@ -83,6 +112,7 @@ const fmtMv = (v) => (v ? "€" + (v / 1_000_000).toFixed(1).replace(/\.0$/, "")
                     i
                   </span>
                 </th>
+                <th class="num stat-col" id="stat-h" hidden />
                 <th class="num">{t("col_mins")}</th>
                 <th class="num">{t("col_apps")}</th>
                 <th class="num">{t("col_value")}</th>
@@ -96,7 +126,11 @@ const fmtMv = (v) => (v ? "€" + (v / 1_000_000).toFixed(1).replace(/\.0$/, "")
             </thead>
             <tbody>
               {players.map((p, i) => (
-                <tr data-league={p.leagueId ?? ""} data-pos={p.position ?? ""}>
+                <tr
+                  data-league={p.leagueId ?? ""}
+                  data-pos={p.position ?? ""}
+                  data-stats={statsAttr(p)}
+                >
                   <td class="rank">{i + 1}</td>
                   <td class="pname">
                     <div class="pcell">
@@ -118,6 +152,7 @@ const fmtMv = (v) => (v ? "€" + (v / 1_000_000).toFixed(1).replace(/\.0$/, "")
                   <td>{p.club ?? "—"}</td>
                   <td class="num score">{p.score.toFixed(2)}</td>
                   <td class="num">{p.wavg ? p.wavg.toFixed(2) : "—"}</td>
+                  <td class="num stat-col" hidden />
                   <td class="num">{p.minutes}</td>
                   <td class="num">{p.matches}</td>
                   <td class="num">{fmtMv(p.marketValue)}</td>
@@ -136,8 +171,45 @@ const fmtMv = (v) => (v ? "€" + (v / 1_000_000).toFixed(1).replace(/\.0$/, "")
   <script is:inline>
     const league = document.getElementById("f-league");
     const pos = document.getElementById("f-pos");
+    const sort = document.getElementById("f-sort");
     const count = document.getElementById("count");
+    const statHead = document.getElementById("stat-h");
+    const tbody = document.querySelector("tbody");
     const rows = Array.from(document.querySelectorAll("tbody tr"));
+    const stats = new Map(rows.map((r) => [r, JSON.parse(r.dataset.stats || "{}")]));
+
+    // A position shows only its relevant stats (an irrelevant choice resets to score).
+    function syncSortOptions() {
+      const p = pos.value;
+      for (const o of sort.options) {
+        if (o.value) o.hidden = !!p && !o.dataset.pos.split(" ").includes(p);
+      }
+      if (sort.selectedOptions[0]?.hidden) sort.value = "";
+    }
+
+    // Sort by the chosen stat (nulls last; `lower` stats ascending), or by score.
+    function applySort() {
+      const id = sort.value;
+      const lower = sort.selectedOptions[0]?.dataset.lower === "true";
+      const val = (r) => stats.get(r)[id]?.[0] ?? null;
+      const ordered = !id
+        ? rows
+        : [...rows].sort((a, b) => {
+            const va = val(a),
+              vb = val(b);
+            if (va == null || vb == null) return (va == null) - (vb == null);
+            return lower ? va - vb : vb - va;
+          });
+      for (const r of ordered) {
+        const cell = r.querySelector("td.stat-col");
+        cell.hidden = !id;
+        cell.textContent = id ? (stats.get(r)[id]?.[1] ?? "—") : "";
+        tbody.appendChild(r);
+      }
+      statHead.hidden = !id;
+      statHead.textContent = id ? sort.selectedOptions[0].textContent.trim() : "";
+    }
+
     function apply() {
       const l = league.value,
         p = pos.value;
@@ -150,7 +222,12 @@ const fmtMv = (v) => (v ? "€" + (v / 1_000_000).toFixed(1).replace(/\.0$/, "")
       count.textContent = shown + " " + count.dataset.label;
     }
     league?.addEventListener("change", apply);
-    pos?.addEventListener("change", apply);
+    pos?.addEventListener("change", () => {
+      syncSortOptions();
+      applySort();
+      apply();
+    });
+    sort?.addEventListener("change", applySort);
   </script>
 
   <style>

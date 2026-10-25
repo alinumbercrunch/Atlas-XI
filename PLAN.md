@@ -56,7 +56,11 @@ we just filter the Moroccan-player set to those whose current club sits in one o
 1. **Best XI** — one auto-selected squad, arranged into a formation (default **4-3-3**, configurable).
    Solved as an **optimal assignment** (maximize total squad score, each player used once) — _not_ naïve
    top-per-slot, because a versatile player can be #1 at two positions but fill only one.
-2. **Browse & rank** — filter by **league** and **position**; see all eligible players ranked by fair score.
+2. **Browse & rank** — filter by **league** and **position**; see all eligible players ranked by fair score,
+   or sort by a position-relevant **detailed stat** (duels won %, tackles, xG/90, saves/90, …).
+
+Each player page also shows **position-specific key stats** (per 90 / success %) from SofaScore's per-match data
+— a display layer only; the fair score is unchanged (`web/src/lib/stats.js` defines stats + per-position picks).
 
 _No sprawling option menus. These two views are the product for v1._
 
@@ -104,7 +108,8 @@ squad market value so they're defensible rather than arbitrary. Stored in the `l
 
 ### Timeframe & mid-season transfers
 
-Default to the **current season (2025/26)** club stats. For players who **transfer between leagues mid-season**,
+Default to the **current season** club stats — derived from the date (rolls over July 1; `SEASON` env overrides),
+so the pipeline moves to a new season on its own. For players who **transfer between leagues mid-season**,
 apply the league coefficient **per match** (based on that match's competition) before aggregating — so a January
 move or a cup game is weighted correctly, rather than tagging the whole season with one league's coefficient.
 
@@ -115,7 +120,8 @@ squad slot. The Browse view shows everyone (with minutes displayed so users can 
 
 ### Future (not v1)
 
-Custom composite from raw per-match stats (goals, xG, tackles, pass %, position-weighted). Documented, deferred.
+Custom composite from raw per-match stats (goals, xG, tackles, pass %, position-weighted). The raw stats are now
+collected and displayed (see §2); folding them into the score is deferred until there's real data to tune on.
 
 ## 4. Data sources & the scraping decision
 
@@ -138,10 +144,10 @@ Tested 2026-07-11:
 
 **SofaScore-via-Playwright pattern (VERIFIED 2026-07-11 — Phase 0):** the simplest strategy that works is to
 **navigate headless Chromium straight at the API URL** and read `document.body.innerText` → `JSON.parse`.
-Cloudflare is passed automatically (we get real HTTP 200/404 JSON, never 403). Throttle ~700 ms between calls,
-reuse one browser context. Code: `scrapers/sofascore/spike.js` (bypass proof) and `verify.js` (full pipeline).
+Cloudflare is passed automatically (we get real HTTP 200/404 JSON). Throttle ~1–2 s between calls with occasional
+longer pauses, reuse one browser context, send the real engine's Chrome UA (see CLAUDE.md gotchas). Code: `scrapers/sofascore/spike.js` (bypass proof) and `verify.js` (full pipeline).
 
-**Verified endpoints (base `https://api.sofascore.com/api/v1`):**
+**Verified endpoints (base `https://www.sofascore.com/api/v1` — `api.sofascore.com` returns 403 since ~Oct 2026):**
 
 | Purpose                        | Endpoint                                        | Returns                                               |
 | ------------------------------ | ----------------------------------------------- | ----------------------------------------------------- |

@@ -1,5 +1,5 @@
 import { getDb, initSchema } from "../db/index.js";
-import { seed } from "../db/seed.js";
+import { seed, CURRENT_SEASON } from "../db/seed.js";
 import { upsertMatch, upsertPlayerMatchStat } from "../scrapers/sofascore/ingest.js";
 import { resolveMatchLeagues, computeAllScores, buildBestXI } from "./run.js";
 
@@ -21,12 +21,12 @@ describe("resolveMatchLeagues", () => {
     upsertMatch(
       db,
       { id: 1, uniqueTournamentId: 17, home: "A", away: "B", tournamentName: "PL" },
-      { seasonId: "2025-2026" },
+      { seasonId: CURRENT_SEASON.id },
     ); // Premier League
     upsertMatch(
       db,
       { id: 2, uniqueTournamentId: 999999, home: "A", away: "C", tournamentName: "Cup" },
-      { seasonId: "2025-2026" },
+      { seasonId: CURRENT_SEASON.id },
     ); // unknown => cup
     resolveMatchLeagues(db);
     expect(
@@ -47,12 +47,12 @@ describe("computeAllScores", () => {
     const plMatch = upsertMatch(
       db,
       { id: 1, uniqueTournamentId: 17, home: "A", away: "B" },
-      { seasonId: "2025-2026" },
+      { seasonId: CURRENT_SEASON.id },
     );
     const cupMatch = upsertMatch(
       db,
       { id: 2, uniqueTournamentId: 999999, home: "A", away: "C" },
-      { seasonId: "2025-2026" },
+      { seasonId: CURRENT_SEASON.id },
     );
     resolveMatchLeagues(db);
     upsertPlayerMatchStat(db, { playerId: 1, matchId: plMatch, rating: 8, minutes: 900 });
@@ -78,7 +78,7 @@ describe("buildBestXI", () => {
     const match = upsertMatch(
       db,
       { id: 1, uniqueTournamentId: 17, home: "A", away: "B" },
-      { seasonId: "2025-2026" },
+      { seasonId: CURRENT_SEASON.id },
     );
     resolveMatchLeagues(db);
     upsertPlayerMatchStat(db, { playerId: 1, matchId: match, rating: 8, minutes: 900 });
@@ -86,12 +86,12 @@ describe("buildBestXI", () => {
     const match2 = upsertMatch(
       db,
       { id: 2, uniqueTournamentId: 17, home: "A", away: "D" },
-      { seasonId: "2025-2026" },
+      { seasonId: CURRENT_SEASON.id },
     );
     const match3 = upsertMatch(
       db,
       { id: 3, uniqueTournamentId: 17, home: "A", away: "E" },
-      { seasonId: "2025-2026" },
+      { seasonId: CURRENT_SEASON.id },
     );
     resolveMatchLeagues(db);
     upsertPlayerMatchStat(db, { playerId: 2, matchId: match2, rating: 9, minutes: 100 }); // below 450

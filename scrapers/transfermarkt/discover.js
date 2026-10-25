@@ -3,8 +3,13 @@ const { parseMarketValue, mapPosition } = require("./parse");
 
 // Transfermarkt's "most valuable players" list filtered by nationality is our
 // targeted discovery source: it includes dual-nationals whose Moroccan citizenship
-// is tagged, ranked by market value, paginated 25/page.
+// is tagged, ranked by market value, paginated 25/page. TM serves at most 20 pages
+// (500 players) of one list, which silently cut off everyone below ~€200k — so we walk
+// one list per position instead; each is well under the cap, so value never filters.
 const MOROCCO_LAND_ID = 107;
+// TM spielerposition_id: GK, sweeper, CB, LB, RB, DM, CM, RM, LM, AM, LW, RW, SS, CF.
+const TM_POSITION_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+const TM_LIST_PAGE_CAP = 20;
 
 // Parse one page of the most-valuable list into player stubs.
 function parseList(html) {
@@ -48,25 +53,46 @@ function parseLastPage(html) {
   return last;
 }
 
-// Paginate the whole list for a nationality, returning de-duplicated stubs.
-// `client` must expose listMostValuable(landId, page) -> html.
+// Walk every position's list for a nationality. Returns { stubs, failedPositions }:
+// de-duplicated stubs, plus the positions whose list broke off on an error (the rest
+// still count). A stop error (refusal) propagates. `client` must expose
+// listMostValuable(landId, page, { positionId }) -> html. maxPages bounds each list;
+// onProgress(positionId, page, uniqueSoFar).
 async function discoverByNation(
   client,
   { landId = MOROCCO_LAND_ID, maxPages = Infinity, onProgress } = {},
 ) {
-  const firstHtml = await client.listMostValuable(landId, 1);
-  const lastPage = Math.min(parseLastPage(firstHtml), maxPages);
-
   const byId = new Map();
-  const add = (stubs) => stubs.forEach((s) => byId.set(s.tmId, s));
-  add(parseList(firstHtml));
-  if (onProgress) onProgress(1, lastPage, byId.size);
-
-  for (let page = 2; page <= lastPage; page++) {
-    add(parseList(await client.listMostValuable(landId, page)));
-    if (onProgress) onProgress(page, lastPage, byId.size);
+  const failedPositions = [];
+  for (const positionId of TM_POSITION_IDS) {
+    let lastPage = 1; // re-read on every page: pagination links can be windowed
+    for (let page = 1; page <= Math.min(lastPage, maxPages); page++) {
+      let html;
+      try {
+        html = await client.listMostValuable(landId, page, { positionId });
+      } catch (err) {
+        if (err.name === "TransfermarktStopError") throw err;
+        failedPositions.push(positionId);
+        console.warn(`[tm]   ! position ${positionId} page ${page}: ${err.message.split("\n")[0]}`);
+        break;
+      }
+      const stubs = parseList(html);
+      stubs.forEach((s) => byId.set(s.tmId, s));
+      lastPage = Math.max(lastPage, parseLastPage(html));
+      if (onProgress) onProgress(positionId, page, byId.size);
+      if (!stubs.length) break;
+    }
+    if (lastPage >= TM_LIST_PAGE_CAP) {
+      console.warn(`[tm]   position ${positionId} list hit TM's 20-page cap — some players missed`);
+    }
   }
-  return [...byId.values()];
+  return { stubs: [...byId.values()], failedPositions };
 }
 
-module.exports = { parseList, parseLastPage, discoverByNation, MOROCCO_LAND_ID };
+module.exports = {
+  parseList,
+  parseLastPage,
+  discoverByNation,
+  MOROCCO_LAND_ID,
+  TM_POSITION_IDS,
+};

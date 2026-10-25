@@ -12,17 +12,21 @@ minutes-weighted, league-adjusted rating. Two views: **Best XI** and **Browse & 
 ## Stack & layout
 
 - **Node.js, CommonJS** (`require` / `module.exports`) — not ESM yet. Config files are `.mjs`.
-- `lib/` — shared HTTP + HTML helpers (`fetchWithHeaders.js`, `parseHtml.js`)
+- `lib/` — shared helpers: `fetchWithHeaders.js`, `parseHtml.js`, `season.js` (current season from the date —
+  rolls over July 1, `SEASON=2025|25/26` overrides; **never hardcode a season**), `userAgent.js` (Chrome UA), `env.js` (`envNumber`: validated numeric env vars — use it, never bare `Number(process.env.X)`).
 - `scrapers/transfermarkt/` — fetch + cheerio. `parse.js` (profile/search parsers), `eligibility.js` (pure 3-state
-  classifier), `client.js` (throttled `TransfermarktClient`, injectable `fetchImpl`), `discover.js` (paginate Morocco
-  most-valuable list, land_id=107), `ingest.js` (upsert players + clubs), `competitions.js` (authoritative
+  classifier), `client.js` (throttled `TransfermarktClient`, injectable `fetchImpl`), `discover.js` (Morocco most-valuable
+  list, land_id=107, walked **per position** — one list is capped at 500 players, which cut off everyone < €200k), `ingest.js` (upsert players + clubs), `competitions.js` (authoritative
   club→league map from TM competition pages, `npm run tm:clubs`), `run.js` (orchestrator, `npm run tm:discover`),
   `__fixtures__/` (real saved TM pages).
 - `scrapers/sofascore/` — **Playwright**. `client.js` (`SofascoreClient`), `parse.js` (search/events/stats),
   `match.js` (accent-aware name+club matcher), `ingest.js` (matches + player_match_stats), `run.js`
   (`npm run sofa:stats`), `images.js` (`sofa:images`), `history.js` (per-season aggregates → `player_season_stats`,
   `npm run sofa:history`), `verify.js` (Phase 0 proof), `__fixtures__/` (saved JSON)
-- `db/` — SQLite via `better-sqlite3`: `schema.sql`, `index.js` (`getDb`/`initSchema`, in-memory via `:memory:`),
+- `db/` — SQLite via `better-sqlite3`: `schema.sql`, `index.js` (`getDb`/`initSchema`, in-memory via `:memory:`;
+  `initSchema` also runs the **column migration** — new columns go in its `ADDED_COLUMNS`, since `CREATE TABLE IF
+NOT EXISTS` never alters an existing DB), `matchStats.js` (**single source** for the ~30 detailed per-match stat
+  columns: drives migration, parser, ingest; `has_detail` 1/0/NULL = detailed/basic-coverage/not-collected),
   `leagues.js` (16-division data + SofaScore tournament ids), `seed.js` (idempotent).
 - `rating/` — `score.js` (pure fair-score math + Best XI assignment), `run.js` (`npm run rate`: map matches→leagues,
   compute `player_scores`, Best XI). Cups excluded (league matches only); min-minutes gate 450.
@@ -33,7 +37,9 @@ minutes-weighted, league-adjusted rating. Two views: **Best XI** and **Browse & 
   `pages/` and `pages/fr/` (player routes keep `getStaticPaths`). `src/lib/db.js` (read-only), `queries.js` (pure-SQL,
   incl. `getPlayer`/`getScoredPlayerIds`/`getPlayerSeasons`), `avatar.js`, `chart.js` (pure SVG geometry). Player page
   has `FormChart.astro` (this-season form: minutes=dot radius, baseline+avg lines, ≥6 league matches) and
-  `CareerChart.astro` (multi-season fair-score line from `player_season_stats`, ≥2 seasons). Reusable `.info` tooltip
+  `CareerChart.astro` (multi-season fair-score line from `player_season_stats`, ≥2 seasons). `stats.js` (pure:
+  stat defs + per-position picks, per-90/%; player "Key stats" card + Browse "Sort by"; current season read from
+  `seasons.is_current`, never a constant). Reusable `.info` tooltip
   in Base. `npm run web:dev` / `web:build`.
   Note: player/club/country names come from the data (not translated); UI chrome is.
 - SQLite data is regenerable by the scrapers → **git-ignored** (`*.sqlite`, `data/`).
@@ -66,9 +72,23 @@ npm run format      # Prettier    (npm run format:check to verify)
   Verified endpoints + the pattern are in `scrapers/sofascore/verify.js` and PLAN.md §4.
   Map players by **name** via `/search/all?q=` (no pre-known IDs needed).
 - **Transfermarkt works with plain fetch** — use `lib/fetchWithHeaders.js` + `lib/parseHtml.js`, not Playwright.
-- Be polite to SofaScore: **throttle ~700 ms + random jitter**, **reuse one browser context**, back off hard on
-  **429**, and persist the session (`data/sofa-session.json`, git-ignored). Stats/history runs are **incremental**
-  by default — matches/players already stored are skipped (huge fetch reduction); `FORCE=1` re-fetches everything.
+  Discovery runs **at most weekly** (`schema_meta.tm_discovered_at`); new players get a profile fetch, known ones
+  are updated from the list (club, value) and re-fetch their profile only when > 14 days old (≤ 400/run). A
+  profile page has **no club** — only list stubs do, so never refresh profiles outside a discovery pass. A
+  persistent 403/429 → `TransfermarktStopError` stops the run (`fetchWithHeaders` errors carry `err.status`).
+- **SofaScore API host is `www.sofascore.com/api/v1`** — `api.sofascore.com` answers 403 (Varnish JSON) since
+  ~Oct 2026. A 403 _JSON_ body is SofaScore refusing, not a Cloudflare challenge. **Photos come from
+  `img.sofascore.com`** (the www host refuses them).
+- Stay low-profile with SofaScore (all in `client.js` / `run.js`): real-engine Chrome UA (no "HeadlessChrome", no
+  stale pinned version), **2–4 s jittered throttle + a 30–90 s pause every 30–60 requests**, one reused browser
+  context + persisted session (`data/sofa-session.json`), long cooldown on 429, **per-run budget**
+  (`SOFA_MAX_REQUESTS`, default 1200), and a **persistent 403/429 throws `SofascoreStopError` → the whole run
+  stops** and writes `data/sofa-cooldown.json`: **no data-API request for 6 h** (`SOFA_COOLDOWN_HOURS`).
+  (~1,200 requests at ~1.5 s each got us refused, Oct 2026.) Stats runs are **incremental**: players with a league
+  match in the last 30 days are rechecked after `RECHECK_HOURS` (20), others every 72 h, unmatched weekly, stalest
+  first; event pages stop at stored matches / season start; only matches `onBenchMap` flags as unused-sub are
+  skipped (an empty `statisticsMap` entry is not proof). An up-to-date player costs **1 request**. `FORCE=1`
+  re-fetches everything (ETL passes it to discover + stats).
 - SofaScore covers the Botola, so the official-Botola-site fallback is likely unnecessary (contingency only).
 
 ## Conventions
@@ -88,10 +108,12 @@ Status line below. Keep it current so it stays trustworthy; don't let it drift f
 ## Status
 
 **All 6 phases ✅** — SofaScore access · schema+seed · TM discovery+eligibility · SofaScore stats · rating engine+Best XI ·
-ETL orchestration · Astro frontend (Best XI + Browse). 80 tests. Tooling: ESLint, Prettier, Husky, Vitest.
+ETL orchestration · Astro frontend (Best XI + Browse). Plus: auto season rollover, detailed position stats
+(player card + Browse sort), low-profile incremental scraping, per-match made/total columns in the match log, value-independent TM discovery. 159 tests. Tooling: ESLint, Prettier, Husky, Vitest.
 **Run it:** `npm run etl` (populate: discover → stats → clubmap → rate → images) → `npm run web:build` (or `web:dev`).
 Browse labels a player by his **current club's league** (TM competition map); score still reflects actual minutes.
 **v1 is feature-complete.** Likely next work: a full data populate (long scrape), tuning coefficients/baseline/K,
 club→league mapping, SSR API endpoints if live data is wanted, deploy.
-Facts: TM Morocco list = land_id=107; SofaScore stats = rating/minutesPlayed/goals/goalAssist; season "25/26";
+Facts: TM Morocco list = land_id=107; SofaScore stats = rating/minutesPlayed/goals/goalAssist + detailed stats
+(`db/matchStats.js`); season from `lib/season.js` (26/27 as of Oct 2026);
 SofaScore tournament ids seeded in leagues; cups excluded from ratings; Best XI min-minutes gate 450.

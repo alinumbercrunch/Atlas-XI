@@ -35,6 +35,22 @@ describe("parseEvents", () => {
     expect(e.seasonYear).toBeTruthy();
   });
 
+  it("takes each event's minutes from statisticsMap", () => {
+    expect(events.find((e) => e.id === 12764250).minutes).toBe(9);
+    expect(parseEvents({ events: [{ id: 1 }] })[0].minutes).toBeNull(); // no map: unknown
+  });
+
+  it("flags an unused sub only when onBenchMap says so", () => {
+    const evs = parseEvents({
+      events: [{ id: 1 }, { id: 2 }, { id: 3 }],
+      statisticsMap: { 1: {}, 2: {}, 3: { minutesPlayed: 20 } },
+      onBenchMap: { 1: true, 3: true },
+    });
+    // 1: benched, no minutes -> skip. 2: empty entry but not benched -> fetch (coverage
+    // varies). 3: came off the bench and played -> fetch.
+    expect(evs.map((e) => e.unusedSub)).toEqual([true, false, false]);
+  });
+
   it("filterSeason keeps only the requested season", () => {
     const year = events[0].seasonYear;
     const filtered = filterSeason(events, year);
@@ -55,6 +71,33 @@ describe("parseMatchStats", () => {
   it("returns null when the player has no stat line", () => {
     expect(parseMatchStats({})).toBeNull();
     expect(parseMatchStats(null)).toBeNull();
+  });
+
+  it("extracts detailed stats, treating omitted counts as 0", () => {
+    const { detail } = parseMatchStats(fx("matchstats-ziyech.json"));
+    expect(detail.duels_won).toBe(6);
+    expect(detail.duels_lost).toBe(8);
+    expect(detail.tackles).toBe(2);
+    expect(detail.tackles_won).toBe(1);
+    expect(detail.key_passes).toBe(4);
+    expect(detail.xg).toBe(0.83);
+    expect(detail.interceptions).toBe(0); // key absent from this payload
+    expect(detail.goals_prevented).toBeNull(); // optional: absent = unknown, not 0
+  });
+
+  it("extracts goalkeeper stats", () => {
+    const { detail } = parseMatchStats(fx("matchstats-gk.json"));
+    expect(detail.saves).toBe(3);
+    expect(detail.saves_inside_box).toBe(3);
+    expect(detail.high_claims).toBe(0);
+    expect(detail.interceptions).toBe(2);
+  });
+
+  it("has no detail for a basic-coverage match (no zeros masquerading as data)", () => {
+    const s = parseMatchStats(fx("matchstats-basic.json"));
+    expect(s.minutes).toBe(90);
+    expect(s.rating).toBeNull();
+    expect(s.detail).toBeNull();
   });
 });
 

@@ -7,8 +7,10 @@
 //   env MAXPAGES / DISCOVER_LIMIT    bound discovery
 //   env STATS_LIMIT                  bound stats enrichment
 //   env MIN_MINUTES                  Best XI minutes gate (default 450)
+//   env FORCE=1                      ignore incremental/weekly gates (discover + stats)
 const { getDb, initSchema } = require("../db");
 const { seed } = require("../db/seed");
+const { envNumber } = require("../lib/env");
 
 const ALL_STAGES = ["discover", "stats", "history", "clubmap", "rate", "images"];
 
@@ -19,6 +21,7 @@ async function runEtl(opts = {}) {
     discoverLimit = Infinity,
     statsLimit = Infinity,
     minMinutes,
+    force = false,
     deps = {},
   } = opts;
 
@@ -45,10 +48,10 @@ async function runEtl(opts = {}) {
   };
 
   if (stages.includes("discover")) {
-    await time("discover", () => discover({ maxPages, limit: discoverLimit, db }));
+    await time("discover", () => discover({ maxPages, limit: discoverLimit, force, db }));
   }
   if (stages.includes("stats")) {
-    await time("stats", () => fetchStats({ limit: statsLimit, db }));
+    await time("stats", () => fetchStats({ limit: statsLimit, force, db }));
   }
   if (stages.includes("history")) {
     await time("history", () => history.run({ db }));
@@ -88,13 +91,13 @@ module.exports = { runEtl, ALL_STAGES };
 
 if (require.main === module) {
   const env = process.env;
-  const num = (v) => (v ? Number(v) : undefined);
   runEtl({
     stages: env.STAGES ? env.STAGES.split(",").map((s) => s.trim()) : ALL_STAGES,
-    maxPages: num(env.MAXPAGES) ?? Infinity,
-    discoverLimit: num(env.DISCOVER_LIMIT) ?? Infinity,
-    statsLimit: num(env.STATS_LIMIT) ?? Infinity,
-    minMinutes: num(env.MIN_MINUTES),
+    maxPages: envNumber("MAXPAGES", Infinity),
+    discoverLimit: envNumber("DISCOVER_LIMIT", Infinity),
+    statsLimit: envNumber("STATS_LIMIT", Infinity),
+    minMinutes: envNumber("MIN_MINUTES", undefined),
+    force: env.FORCE === "1",
   }).catch((e) => {
     console.error("[etl] fatal:", e);
     process.exit(1);

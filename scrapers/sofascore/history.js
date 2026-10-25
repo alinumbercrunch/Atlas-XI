@@ -1,7 +1,8 @@
 // Pull each player's per-season aggregate stats (average rating + minutes) from
 // SofaScore, for the multi-season career trajectory. Only our 16 leagues, and only
 // the most recent few seasons. Parsing is separated from the network for testing.
-const { SofascoreClient } = require("./client");
+const { SofascoreClient, handleStop } = require("./client");
+const { envNumber } = require("../../lib/env");
 const { getDb, initSchema } = require("../../db");
 const { seed } = require("../../db/seed");
 const { LEAGUES } = require("../../db/leagues");
@@ -127,6 +128,7 @@ async function run({ limit = Infinity, force = false, db = null } = {}) {
         if (counts.players % 20 === 0)
           console.log(`[history]   ${counts.players}/${players.length}…`);
       } catch (err) {
+        if (handleStop(err, counts, "history")) break;
         counts.failed += 1;
         console.warn(`[history]   ! player ${p.id} failed: ${err.message.split("\n")[0]}`);
       }
@@ -140,6 +142,7 @@ async function run({ limit = Infinity, force = false, db = null } = {}) {
 }
 
 module.exports = {
+  run,
   parseSeasonsToFetch,
   parseOverall,
   seasonSortKey,
@@ -150,7 +153,7 @@ module.exports = {
 };
 
 if (require.main === module) {
-  const limit = process.env.LIMIT ? Number(process.env.LIMIT) : Infinity;
+  const limit = envNumber("LIMIT", Infinity);
   const force = process.env.FORCE === "1";
   run({ limit, force }).catch((e) => {
     console.error("[history] fatal:", e);

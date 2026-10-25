@@ -1,4 +1,5 @@
 const { findOrCreateClub } = require("../transfermarkt/ingest");
+const { DETAIL_STATS } = require("../../db/matchStats");
 
 const MATCH_COLUMNS = [
   "sofascore_event_id",
@@ -35,17 +36,31 @@ function upsertMatch(db, event, { seasonId = null, leagueId = null } = {}) {
   return db.prepare("SELECT id FROM matches WHERE sofascore_event_id = ?").get(event.id).id;
 }
 
+const STAT_COLUMNS = [
+  "rating",
+  "minutes",
+  "goals",
+  "assists",
+  "has_detail",
+  ...DETAIL_STATS.map((f) => f.column),
+];
+
 // Upsert one player's stat line for a match (unique on player_id + match_id).
-function upsertPlayerMatchStat(db, { playerId, matchId, rating, minutes, goals = 0, assists = 0 }) {
+// `detail` is parseMatchStats' column -> value map, or null for a basic-coverage
+// match; left undefined, has_detail stays NULL (detailed stats not collected).
+function upsertPlayerMatchStat(
+  db,
+  { playerId, matchId, rating, minutes, goals = 0, assists = 0, detail },
+) {
+  const params = { player_id: playerId, match_id: matchId, rating, minutes, goals, assists };
+  params.has_detail = detail === undefined ? null : detail ? 1 : 0;
+  for (const f of DETAIL_STATS) params[f.column] = detail?.[f.column] ?? null;
   db.prepare(
-    `INSERT INTO player_match_stats (player_id, match_id, rating, minutes, goals, assists)
-     VALUES (@playerId, @matchId, @rating, @minutes, @goals, @assists)
+    `INSERT INTO player_match_stats (player_id, match_id, ${STAT_COLUMNS.join(", ")})
+     VALUES (@player_id, @match_id, ${STAT_COLUMNS.map((c) => "@" + c).join(", ")})
      ON CONFLICT(player_id, match_id) DO UPDATE SET
-       rating = excluded.rating,
-       minutes = excluded.minutes,
-       goals = excluded.goals,
-       assists = excluded.assists`,
-  ).run({ playerId, matchId, rating, minutes, goals, assists });
+       ${STAT_COLUMNS.map((c) => `${c} = excluded.${c}`).join(", ")}`,
+  ).run(params);
 }
 
 module.exports = { upsertMatch, upsertPlayerMatchStat };

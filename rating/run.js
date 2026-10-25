@@ -3,11 +3,12 @@
 //
 // Usage:  node rating/run.js        (env MIN_MINUTES=N, default 450, for the Best XI)
 const { getDb, initSchema } = require("../db");
-const { seed } = require("../db/seed");
+const { seed, CURRENT_SEASON } = require("../db/seed");
 const { computePlayerScore, selectBestXI } = require("./score");
+const { envNumber } = require("../lib/env");
 
-const SEASON_ID = "2025-2026";
-const MIN_MINUTES = process.env.MIN_MINUTES ? Number(process.env.MIN_MINUTES) : 450;
+const SEASON_ID = CURRENT_SEASON.id;
+const MIN_MINUTES = envNumber("MIN_MINUTES", 450);
 
 // Fill matches.league_id from the stored SofaScore tournament id. Cups and other
 // competitions (no matching league) stay null and are thus excluded from ratings.
@@ -39,7 +40,8 @@ function resolveClubLeagues(db) {
     .run().changes;
 }
 
-// Compute + upsert player_scores for every player that has league match stats.
+// Recompute the season's player_scores from scratch (no stale rows survive) for every
+// player with match stats that season.
 function computeAllScores(db, seasonId = SEASON_ID) {
   const matchesFor = db.prepare(
     `SELECT s.rating, s.minutes, l.coefficient
@@ -58,12 +60,16 @@ function computeAllScores(db, seasonId = SEASON_ID) {
        score = excluded.score, computed_at = excluded.computed_at`,
   );
   const playerIds = db
-    .prepare("SELECT DISTINCT player_id FROM player_match_stats")
-    .all()
+    .prepare(
+      `SELECT DISTINCT s.player_id FROM player_match_stats s
+       JOIN matches m ON m.id = s.match_id WHERE m.season_id = ?`,
+    )
+    .all(seasonId)
     .map((r) => r.player_id);
 
   const now = new Date().toISOString();
   const run = db.transaction(() => {
+    db.prepare("DELETE FROM player_scores WHERE season_id = ?").run(seasonId);
     for (const player_id of playerIds) {
       const r = computePlayerScore(matchesFor.all(player_id, seasonId));
       upsert.run({
@@ -120,8 +126,10 @@ function run() {
   seed(db);
   resolveMatchLeagues(db);
   resolveClubLeagues(db);
-  const inLeague = db.prepare("SELECT COUNT(*) n FROM matches WHERE league_id IS NOT NULL").get().n;
-  const cups = db.prepare("SELECT COUNT(*) n FROM matches WHERE league_id IS NULL").get().n;
+  const count = (where) =>
+    db.prepare(`SELECT COUNT(*) n FROM matches WHERE season_id = ? AND ${where}`).get(SEASON_ID).n;
+  const inLeague = count("league_id IS NOT NULL");
+  const cups = count("league_id IS NULL");
   const scored = computeAllScores(db);
   persistBestXI(db);
   console.log(
@@ -132,9 +140,9 @@ function run() {
     .prepare(
       `SELECT p.name, p.primary_position pos, p.eligibility_status st, ps.score, ps.minutes, ps.matches_count mc
        FROM player_scores ps JOIN players p ON p.id = ps.player_id
-       WHERE ps.score > 0 ORDER BY ps.score DESC LIMIT 10`,
+       WHERE ps.season_id = ? AND ps.score > 0 ORDER BY ps.score DESC LIMIT 10`,
     )
-    .all();
+    .all(SEASON_ID);
   console.log("\nTop scorers (all statuses):");
   for (const r of top) {
     console.log(

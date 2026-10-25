@@ -2,7 +2,7 @@
 // served locally by the frontend. Incremental: skips files already present.
 const fs = require("node:fs");
 const path = require("node:path");
-const { SofascoreClient } = require("./client");
+const { SofascoreClient, handleStop } = require("./client");
 const { getDb, initSchema } = require("../../db");
 
 const OUT_DIR = path.join(__dirname, "..", "..", "web", "public", "players");
@@ -40,7 +40,8 @@ async function downloadImages(ids, { client, force = false, onProgress } = {}) {
           } else {
             counts.missing++;
           }
-        } catch {
+        } catch (err) {
+          if (handleStop(err, counts, "images")) break;
           counts.missing++;
         }
       }

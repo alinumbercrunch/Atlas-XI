@@ -1,6 +1,8 @@
 -- Atlas XI — SQLite schema (better-sqlite3).
 -- Pure DDL, idempotent (CREATE ... IF NOT EXISTS) so it is safe to re-run.
 -- Connection PRAGMAs (foreign_keys, WAL) are set in db/index.js, not here.
+-- Columns added after v1 (detailed match stats, players.stats_checked_at) are applied
+-- by the migration in db/index.js, so existing databases pick them up too.
 
 CREATE TABLE IF NOT EXISTS schema_meta (
   key   TEXT PRIMARY KEY,

@@ -1,24 +1,62 @@
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 const path = require("node:path");
+const { chromeUserAgent } = require("../../lib/userAgent");
+const { envNumber } = require("../../lib/env");
 
-const API = "https://api.sofascore.com/api/v1";
-const UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-  "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-const SESSION_PATH = path.join(__dirname, "..", "..", "data", "sofa-session.json");
+// The www host serves the same API the website itself calls; api.sofascore.com now
+// answers 403 to direct browser navigation (verified Oct 2026).
+const API = "https://www.sofascore.com/api/v1";
+// Player photos come from SofaScore's image CDN (the www host refuses them).
+const IMG = "https://img.sofascore.com/api/v1";
+const DATA_DIR = path.join(__dirname, "..", "..", "data");
+const SESSION_PATH = path.join(DATA_DIR, "sofa-session.json");
+// After a refusal, no data-API request is made until this file's `until` passes, so a
+// re-run (or a scheduled one) can't deepen a block.
+const COOLDOWN_PATH = path.join(DATA_DIR, "sofa-cooldown.json");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const randInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+
+// Thrown when SofaScore keeps refusing us (403/429 after retries) or the per-run
+// request budget is spent. Callers should stop the whole run, not move on to the next
+// player — hammering through hundreds of refusals is what gets an IP flagged.
+class SofascoreStopError extends Error {
+  constructor(message, reason) {
+    super(message);
+    this.name = "SofascoreStopError";
+    this.reason = reason; // "blocked" | "budget" | "cooldown"
+  }
+}
+
+// For per-player loops: if `err` is a stop, record its reason on `counts`, log it, and
+// return true so the caller breaks out (what was stored so far is kept).
+function handleStop(err, counts, tag) {
+  if (!(err instanceof SofascoreStopError)) return false;
+  counts.stopped = err.reason;
+  console.error(`[${tag}] ✋ STOPPED: ${err.message}`);
+  return true;
+}
 
 // SofaScore is Cloudflare-protected: plain fetch/axios => 403. The working access
 // is to drive headless Chromium straight at the JSON API and read the body. One
-// browser context is reused across calls. To stay under the radar we: throttle with
-// random jitter, persist the browser session (cookies) between runs so we reuse one
-// Cloudflare clearance, and back off hard on 429 (rate limit).
+// browser context is reused across calls. To stay under the radar we: send a real
+// browser user agent, throttle with random jitter plus an occasional longer
+// "reading" pause, persist the browser session (cookies) between runs so we reuse
+// one Cloudflare clearance, back off hard on 429, cap requests per run, stop the run
+// outright when refused instead of retrying player after player, and then stay away
+// for a cooldown period. (A ~1,200-request run at ~1.5 s/request got us refused in
+// Oct 2026 — hence the slower defaults and smaller budget.)
 class SofascoreClient {
   constructor(opts = {}) {
     this.base = opts.base || API;
-    this.delay = opts.delay ?? 700;
-    this.jitter = opts.jitter ?? Math.round(this.delay * 0.5); // random extra wait, 0..jitter
+    this.delay = opts.delay ?? 2000;
+    this.jitter = opts.jitter ?? this.delay; // random extra wait, 0..jitter
+    // Every `breakEvery` requests (randomized range), pause for `breakMs` (range); null = off.
+    this.breakEvery = opts.breakEvery === undefined ? [30, 60] : opts.breakEvery;
+    this.breakMs = opts.breakMs ?? [30000, 90000];
+    this.maxRequests = opts.maxRequests ?? envNumber("SOFA_MAX_REQUESTS", 1200);
+    this.cooldownHours = opts.cooldownHours ?? envNumber("SOFA_COOLDOWN_HOURS", 6);
+    this.cooldownPath = opts.cooldownPath === undefined ? COOLDOWN_PATH : opts.cooldownPath;
     this.timeout = opts.timeout ?? 30000;
     this.retries = opts.retries ?? 3;
     this.backoff = opts.backoff ?? 1500; // ms, × attempt, for transient errors
@@ -28,12 +66,16 @@ class SofascoreClient {
     this._context = null;
     this._page = null;
     this._nextAt = 0;
+    this.requests = 0;
+    this._nextBreakAt = this.breakEvery ? randInt(...this.breakEvery) : Infinity;
   }
 
   async open() {
     if (this._browser) return;
     this._browser = await chromium.launch({ headless: true });
-    const ctxOpts = { userAgent: UA, locale: "en-US" };
+    // UA of the *actual* engine version, minus "HeadlessChrome": a mismatch with the
+    // client-hint headers Chromium sends would be an easy bot tell.
+    const ctxOpts = { userAgent: chromeUserAgent(this._browser.version()), locale: "en-US" };
     if (this.sessionPath && fs.existsSync(this.sessionPath)) {
       ctxOpts.storageState = this.sessionPath; // reuse prior Cloudflare clearance
     }
@@ -57,6 +99,45 @@ class SofascoreClient {
     this._page = null;
   }
 
+  // When a refusal's cooldown ends (ms timestamp), or 0 if none is recorded.
+  blockedUntil() {
+    try {
+      return Date.parse(JSON.parse(fs.readFileSync(this.cooldownPath, "utf8")).until) || 0;
+    } catch {
+      return 0; // no file / unreadable: no cooldown
+    }
+  }
+
+  // Remember a refusal so no data-API request is made for `cooldownHours`.
+  _recordRefusal(err) {
+    if (!this.cooldownPath || err.reason !== "blocked") return err;
+    const until = new Date(Date.now() + this.cooldownHours * 3600e3).toISOString();
+    try {
+      fs.mkdirSync(path.dirname(this.cooldownPath), { recursive: true });
+      fs.writeFileSync(this.cooldownPath, JSON.stringify({ until, reason: err.message }, null, 2));
+    } catch (writeErr) {
+      // The run still stops; only the protection for the *next* run is lost.
+      console.warn(`[sofa] could not save cooldown to ${this.cooldownPath}: ${writeErr.message}`);
+    }
+    return err;
+  }
+
+  // Spend one request from the budget; take a longer pause now and then.
+  async _pace() {
+    if (this.requests >= this.maxRequests) {
+      throw new SofascoreStopError(
+        `SofaScore request budget reached (${this.maxRequests}); stopping this run`,
+        "budget",
+      );
+    }
+    this.requests += 1;
+    if (this.requests >= this._nextBreakAt) {
+      this._nextBreakAt = this.requests + randInt(...this.breakEvery);
+      await sleep(randInt(...this.breakMs));
+    }
+    await this._throttle();
+  }
+
   _throttle() {
     const now = Date.now();
     const jitter = this.jitter ? Math.floor(Math.random() * this.jitter) : 0;
@@ -67,13 +148,20 @@ class SofascoreClient {
 
   // GET a JSON API path. Returns parsed JSON. A 404 (e.g. player didn't feature in
   // a match) resolves to its error body. Retries transient errors; on 429 waits a
-  // long cooldown; gives up on persistent 403/5xx (Cloudflare / outage).
+  // long cooldown; a persistent 403/429 throws SofascoreStopError (we're refused).
   async getJson(path) {
+    const until = this.cooldownPath ? this.blockedUntil() : 0;
+    if (until > Date.now()) {
+      throw new SofascoreStopError(
+        `SofaScore cooldown after a refusal — not contacting it until ${new Date(until).toLocaleString()}`,
+        "cooldown",
+      );
+    }
     await this.open();
     const url = path.startsWith("http") ? path : `${this.base}${path}`;
     let lastErr;
     for (let attempt = 1; attempt <= this.retries; attempt++) {
-      await this._throttle();
+      await this._pace();
       try {
         const resp = await this._page.goto(url, {
           waitUntil: "domcontentloaded",
@@ -88,7 +176,10 @@ class SofascoreClient {
           /* non-JSON body */
         }
         if (status === 429 || status === 403 || status >= 500) {
-          lastErr = new Error(`SofaScore ${status} for ${url}`);
+          const refused = status === 429 || status === 403;
+          lastErr = refused
+            ? new SofascoreStopError(`SofaScore refused us (${status}) for ${url}`, "blocked")
+            : new Error(`SofaScore ${status} for ${url}`);
           if (attempt < this.retries) {
             await sleep(status === 429 ? this.cooldown : this.backoff * attempt);
             continue;
@@ -97,12 +188,10 @@ class SofascoreClient {
         }
         return json;
       } catch (err) {
+        if (err instanceof SofascoreStopError) throw this._recordRefusal(err);
+        if (attempt === this.retries) throw err;
         lastErr = err;
-        if (attempt < this.retries) {
-          await sleep(this.backoff * attempt);
-          continue;
-        }
-        throw lastErr;
+        await sleep(this.backoff * attempt);
       }
     }
     throw lastErr;
@@ -120,23 +209,26 @@ class SofascoreClient {
     return this.getJson(`/event/${eventId}/player/${playerId}/statistics`);
   }
 
-  // Fetch a binary asset (e.g. a player photo) as a Buffer; null on 404.
+  // Fetch a binary asset (e.g. a player photo) as a Buffer; null on 404. Assets come
+  // from the image CDN, so the data-API cooldown neither applies nor gets recorded.
   async getImageBytes(path) {
     await this.open();
-    await this._throttle();
+    await this._pace();
     const url = path.startsWith("http") ? path : `${this.base}${path}`;
     const resp = await this._page.goto(url, {
       waitUntil: "domcontentloaded",
       timeout: this.timeout,
     });
     const status = resp?.status();
-    if (status === 403 || status >= 500) throw new Error(`SofaScore ${status} for ${url}`);
+    if (status === 403 || status === 429)
+      throw new SofascoreStopError(`SofaScore refused us (${status}) for ${url}`, "blocked");
+    if (status >= 500) throw new Error(`SofaScore ${status} for ${url}`);
     if (status === 404) return null;
     return resp.body();
   }
 
   playerImage(id) {
-    return this.getImageBytes(`/player/${id}/image`);
+    return this.getImageBytes(`${IMG}/player/${id}/image`);
   }
 
   // Tournaments + seasons a player has statistics for.
@@ -152,4 +244,4 @@ class SofascoreClient {
   }
 }
 
-module.exports = { SofascoreClient, API };
+module.exports = { SofascoreClient, SofascoreStopError, handleStop, API, IMG };

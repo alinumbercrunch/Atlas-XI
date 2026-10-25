@@ -6,8 +6,9 @@
 const { fetchWithHeaders } = require("../../lib/fetchWithHeaders");
 const { parseHtml } = require("../../lib/parseHtml");
 const { getDb, initSchema } = require("../../db");
+const { currentSeason } = require("../../lib/season");
 
-const SEASON = 2025; // 2025/26
+const SEASON = currentSeason().startYear; // TM's saison_id is the start year
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Our league slug -> Transfermarkt competition code.
@@ -87,6 +88,10 @@ async function buildClubLeagueMap({
     } catch (err) {
       failed.push(slug);
       console.warn(`[clubs]   ! ${slug} (${code}) failed: ${String(err.message).split("\n")[0]}`);
+      if (err.status === 403 || err.status === 429) {
+        console.error("[clubs] ✋ STOPPED: Transfermarkt is refusing us — skipping the rest");
+        break;
+      }
     }
     if (delay) await sleep(delay);
   }

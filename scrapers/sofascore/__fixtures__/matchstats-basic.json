@@ -1,0 +1,13 @@
+{
+  "statistics": {
+    "goalAssist": 0,
+    "goals": 0,
+    "ownGoals": 0,
+    "minutesPlayed": 90,
+    "totalShots": 0,
+    "statisticsType": {
+      "sportSlug": "football",
+      "statisticsType": "player"
+    }
+  }
+}

@@ -87,3 +87,30 @@ describe("runEtl", () => {
     db.close();
   });
 });
+
+// The tests above stub every stage, so also check the real modules expose exactly
+// what runEtl calls (a missing export only surfaced hours into a live run before).
+describe("real stage modules", () => {
+  it("export every function runEtl uses", async () => {
+    const mod = (p) => import(p).then((m) => m.default ?? m);
+    expect(typeof (await mod("../scrapers/transfermarkt/run.js")).run).toBe("function");
+    expect(typeof (await mod("../scrapers/sofascore/run.js")).run).toBe("function");
+    expect(typeof (await mod("../scrapers/sofascore/history.js")).run).toBe("function");
+    const competitions = await mod("../scrapers/transfermarkt/competitions.js");
+    expect(typeof competitions.buildClubLeagueMap).toBe("function");
+    expect(typeof competitions.applyClubLeagues).toBe("function");
+    const rating = await mod("../rating/run.js");
+    for (const fn of [
+      "resolveMatchLeagues",
+      "resolveClubLeagues",
+      "computeAllScores",
+      "persistBestXI",
+      "buildBestXI",
+    ]) {
+      expect(typeof rating[fn]).toBe("function");
+    }
+    const images = await mod("../scrapers/sofascore/images.js");
+    expect(typeof images.downloadImages).toBe("function");
+    expect(typeof images.playersNeedingImages).toBe("function");
+  });
+});
