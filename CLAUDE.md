@@ -61,6 +61,12 @@ registers the "Atlas XI nightly" scheduled task (03:30, current user, missed run
 `data\logs\nightly.log`. The scrapers' own gates (cooldown, budget, weekly discovery, recheck windows) keep each
 run small, so it is safe to run daily.
 
+**Public site:** https://atlas-xi.pages.dev (Cloudflare Pages project `atlas-xi`). `npm run deploy` builds with
+`ATLAS_PUBLIC=1` into `web/dist-public` (initials instead of SofaScore's photos — copyright), refuses to upload if
+any photo is present/referenced, then runs `wrangler pages deploy`; `-- --dry-run` verifies only. Needs a one-time
+`npx wrangler login` on the machine. Gotcha: wrangler 4.15x delegates `pages` commands to Workers; creating the
+project needed `pages project create --force` once — don't pass `--force` to later commands.
+
 ## Engineering standards (apply to EVERY feature)
 
 1. **Clean, efficient syntax** — readable, idiomatic, no cleverness for its own sake. Match the surrounding style.
