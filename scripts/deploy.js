@@ -25,20 +25,44 @@ function runBin(pkg, binPath, args, env = {}) {
   if (r.status !== 0) throw new Error(`${pkg} ${args[0]} failed (exit ${r.status ?? r.signal})`);
 }
 
-// Throw unless `dir` is a complete public build: has a home page, and contains no player
-// photo nor any page that references one. Returns the number of files to upload.
+// Headers every public build must ship (see web/public/_headers).
+const REQUIRED_HEADERS = [
+  "Content-Security-Policy",
+  "Strict-Transport-Security",
+  "X-Frame-Options",
+  "X-Content-Type-Options",
+];
+// Inline code the strict CSP (script-src/style-src 'self') would block in the browser.
+const INLINE_CODE = [
+  { re: /<script(?![^>]*\ssrc=)[^>]*>/i, what: "an inline <script>" },
+  { re: /<style[\s>]/i, what: "an inline <style>" },
+  { re: /\sstyle="/i, what: "a style= attribute" },
+  { re: /\son[a-z]+="/i, what: "an inline event handler" },
+  { re: /(href|src)="\s*javascript:/i, what: "a javascript: URL" },
+];
+
+// Throw unless `dir` is a complete, safe public build: a home page, the security headers,
+// no player photo (or reference to one), and no inline code that would break — or need
+// loosening — the CSP. Returns the number of files to upload.
 function checkPublicBuild(dir) {
   if (!fs.existsSync(path.join(dir, "index.html"))) {
     throw new Error(`No index.html in ${dir} — the build did not produce a site`);
   }
+  const headersFile = path.join(dir, "_headers");
+  const headers = fs.existsSync(headersFile) ? fs.readFileSync(headersFile, "utf8") : "";
+  const missing = REQUIRED_HEADERS.filter((h) => !headers.includes(`${h}:`));
+  if (missing.length) throw new Error(`Refusing to publish: _headers lacks ${missing.join(", ")}`);
+
   const files = fs.readdirSync(dir, { recursive: true }).map(String);
   const photos = files.filter((f) => /^players[\\/]/.test(f));
   if (photos.length) throw new Error(`Refusing to publish: ${photos.length} player photos found`);
-  const referencing = files.filter(
-    (f) => f.endsWith(".html") && fs.readFileSync(path.join(dir, f), "utf8").includes("/players/"),
-  );
-  if (referencing.length) {
-    throw new Error(`Refusing to publish: ${referencing[0]} references a player photo`);
+  for (const f of files.filter((name) => name.endsWith(".html"))) {
+    const html = fs.readFileSync(path.join(dir, f), "utf8");
+    if (html.includes("/players/")) {
+      throw new Error(`Refusing to publish: ${f} references a player photo`);
+    }
+    const inline = INLINE_CODE.find(({ re }) => re.test(html));
+    if (inline) throw new Error(`Refusing to publish: ${f} has ${inline.what} (blocked by CSP)`);
   }
   return files.filter((f) => fs.statSync(path.join(dir, f)).isFile()).length;
 }

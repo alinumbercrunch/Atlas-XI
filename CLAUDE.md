@@ -66,6 +66,10 @@ run small, so it is safe to run daily.
 any photo is present/referenced, then runs `wrangler pages deploy`; `-- --dry-run` verifies only. Needs a one-time
 `npx wrangler login` on the machine. Gotcha: wrangler 4.15x delegates `pages` commands to Workers; creating the
 project needed `pages project create --force` once — don't pass `--force` to later commands.
+**Security headers** live in `web/public/_headers` (strict CSP: `'self'` only, no `'unsafe-inline'`; HSTS, DENY
+framing, Permissions-Policy, no CORS). So **never add inline `<script>`/`<style>`/`style=`/`on*=`** — use Astro
+`<script>` (bundled) and component `<style>`; `astro.config.mjs` forces both into files
+(`inlineStylesheets: "never"`, `assetsInlineLimit: 0`). The deploy guard rejects builds that break this.
 
 ## Engineering standards (apply to EVERY feature)
 
@@ -121,7 +125,7 @@ Status line below. Keep it current so it stays trustworthy; don't let it drift f
 
 **All 6 phases ✅** — SofaScore access · schema+seed · TM discovery+eligibility · SofaScore stats · rating engine+Best XI ·
 ETL orchestration · Astro frontend (Best XI + Browse). Plus: auto season rollover, detailed position stats
-(player card + Browse sort), low-profile incremental scraping, per-match made/total columns in the match log, value-independent TM discovery. 159 tests. Tooling: ESLint, Prettier, Husky, Vitest.
+(player card + Browse sort), low-profile incremental scraping, per-match made/total columns in the match log, value-independent TM discovery, public site on Cloudflare Pages with strict security headers. 171 tests. Tooling: ESLint, Prettier, Husky, Vitest.
 **Run it:** `npm run etl` (populate: discover → stats → clubmap → rate → images) → `npm run web:build` (or `web:dev`).
 Browse labels a player by his **current club's league** (TM competition map); score still reflects actual minutes.
 **v1 is feature-complete.** Likely next work: a full data populate (long scrape), tuning coefficients/baseline/K,
