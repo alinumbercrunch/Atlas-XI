@@ -26,6 +26,8 @@ minutes-weighted, league-adjusted rating. Two views: **Best XI** and **Browse & 
 - `scrapers/wikimedia/photos.js` — free-licensed player photos (`npm run photos`, ETL stage `photos`): Wikidata
   Transfermarkt ID (P2446) → photo (P18) → Commons licence/author; only CC0/PD/CC BY/CC BY-SA kept, credited
   (`player_photos` table, files in `web/public/photos/`). Wikimedia policy: honest User-Agent with contact, ~1 req/s.
+  **Switched off for now** (photo quality): opt-in stage, shown only with `ATLAS_FREE_PHOTOS=1`; public site =
+  initials. Never publish SofaScore/Transfermarkt photos (agency-licensed; reuse forbidden).
 - `db/` — SQLite via `better-sqlite3`: `schema.sql`, `index.js` (`getDb`/`initSchema`, in-memory via `:memory:`;
   `initSchema` also runs the **column migration** — new columns go in its `ADDED_COLUMNS`, since `CREATE TABLE IF
 NOT EXISTS` never alters an existing DB), `matchStats.js` (**single source** for the ~30 detailed per-match stat
