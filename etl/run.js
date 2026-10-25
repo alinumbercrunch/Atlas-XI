@@ -12,7 +12,9 @@ const { getDb, initSchema } = require("../db");
 const { seed } = require("../db/seed");
 const { envNumber } = require("../lib/env");
 
-const ALL_STAGES = ["discover", "stats", "history", "clubmap", "rate", "images", "photos"];
+// "photos" (Wikimedia Commons) is opt-in while those photos are switched off on the site:
+// STAGES=photos or `npm run photos` still runs it.
+const ALL_STAGES = ["discover", "stats", "history", "clubmap", "rate", "images"];
 
 async function runEtl(opts = {}) {
   const {

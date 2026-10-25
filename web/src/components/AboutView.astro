@@ -3,13 +3,14 @@ import Base from "../layouts/Base.astro";
 import { db } from "../lib/db.js";
 import { getLeagues, getSummary, getCurrentSeason, getPhotoCredits } from "../lib/queries.js";
 import { useT, localePath } from "../lib/i18n.js";
+import { FREE_PHOTOS } from "../lib/avatar.js";
 
 const { lang = "en" } = Astro.props;
 const t = useT(lang);
 const leagues = getLeagues(db);
 const s = getSummary(db);
 const season = getCurrentSeason(db)?.label ?? "—";
-const credits = getPhotoCredits(db);
+const credits = FREE_PHOTOS ? getPhotoCredits(db) : [];
 ---
 
 <Base title={t("nav_about")} lang={lang}>

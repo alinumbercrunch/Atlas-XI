@@ -71,10 +71,17 @@ describe("runEtl", () => {
       "compute",
       "persist",
       "images",
-      "photos",
     ]);
     expect(summary.stages.discover).toBeTruthy();
     expect(summary.bestXiFilled).toBe(0);
+    db.close();
+  });
+
+  it("runs the opt-in photos stage only when asked", async () => {
+    const calls = [];
+    const db = initSchema(getDb(":memory:"));
+    await runEtl({ db, stages: ["photos"], deps: makeDeps(calls) });
+    expect(calls).toEqual(["photos"]);
     db.close();
   });
 
