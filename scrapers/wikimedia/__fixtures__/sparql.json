@@ -1,0 +1,32 @@
+{
+  "head": {
+    "vars": [
+      "tm",
+      "image"
+    ]
+  },
+  "results": {
+    "bindings": [
+      {
+        "tm": {
+          "type": "literal",
+          "value": "416386"
+        },
+        "image": {
+          "type": "uri",
+          "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Abdou%20Harroui.jpg"
+        }
+      },
+      {
+        "tm": {
+          "type": "literal",
+          "value": "1153105"
+        },
+        "image": {
+          "type": "uri",
+          "value": "http://commons.wikimedia.org/wiki/Special:FilePath/Yassir%20Zabiri%20%28cropped%29.jpg"
+        }
+      }
+    ]
+  }
+}

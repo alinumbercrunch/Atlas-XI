@@ -2,7 +2,7 @@
 import Base from "../layouts/Base.astro";
 import { db } from "../lib/db.js";
 import { getPlayer, getLeagues, getPlayerSeasons } from "../lib/queries.js";
-import { playerImage, initials } from "../lib/avatar.js";
+import { playerImage, isFreePhoto, initials } from "../lib/avatar.js";
 import { useT, localePath } from "../lib/i18n.js";
 import { last5 } from "../lib/chart.js";
 import {
@@ -23,7 +23,7 @@ const pills = p ? last5(p.matchLog) : [];
 const seasons = p ? getPlayerSeasons(db, p.id) : [];
 const leagueName = Object.fromEntries(getLeagues(db).map((l) => [l.id, l.name]));
 const fmtMv = (v) => (v ? "€" + (v / 1_000_000).toFixed(1).replace(/\.0$/, "") + "m" : "—");
-const img = p ? playerImage(p.sofascoreId) : null;
+const img = p ? playerImage(p) : null;
 
 const elig =
   p && p.status === "review"
@@ -65,6 +65,22 @@ const ratioCols = p && p.matchLog.some((m) => m.stats) ? ratioStats(p.position) 
               {p.birthplace ? ` · ${t("born")} ${p.birthplace}` : ""} · {t("value")}{" "}
               {fmtMv(p.marketValue)}
             </p>
+            {isFreePhoto(img) && (
+              <p class="credit">
+                {t("photo_by")} {p.photoArtist} ·{" "}
+                {p.photoLicenseUrl ? (
+                  <a href={p.photoLicenseUrl} rel="license noopener noreferrer">
+                    {p.photoLicense}
+                  </a>
+                ) : (
+                  p.photoLicense
+                )}{" "}
+                ·{" "}
+                <a href={p.photoPageUrl} rel="noopener noreferrer">
+                  {t("via_commons")}
+                </a>
+              </p>
+            )}
             {pills.length > 0 && (
               <div class="form5">
                 <span class="form5-label">{t("last5_h")}</span>
@@ -271,6 +287,14 @@ const ratioCols = p && p.matchLog.some((m) => m.stats) ? ratioStats(p.position) 
       color: var(--muted);
       font-size: 0.85rem;
       margin: 0.55rem 0 0;
+    }
+    .credit {
+      color: var(--muted);
+      font-size: 0.72rem;
+      margin: 0.3rem 0 0;
+    }
+    .credit a {
+      color: inherit;
     }
     .form5 {
       display: flex;

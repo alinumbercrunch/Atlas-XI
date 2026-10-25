@@ -1,7 +1,7 @@
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkPublicBuild } from "./deploy.js";
+import { checkPublicBuild, pruneUnusedPhotos } from "./deploy.js";
 
 // The real headers file, so the tests also guard what we actually ship.
 const HEADERS = readFileSync(join(process.cwd(), "web", "public", "_headers"), "utf8");
@@ -70,5 +70,31 @@ describe("checkPublicBuild", () => {
   ])("refuses inline code the CSP would block: %s", (html, why) => {
     const dir = site({ "index.html": html });
     expect(() => checkPublicBuild(dir)).toThrow(why);
+  });
+
+  it("accepts free photos that a page shows (and credits)", () => {
+    const dir = site({ "index.html": '<img src="/photos/7.jpg">', "photos/7.jpg": "img" });
+    expect(checkPublicBuild(dir)).toBe(3);
+  });
+
+  it("refuses a free photo no page shows, or a non-image in photos/", () => {
+    const unused = site({ "index.html": "ok", "photos/7.jpg": "img" });
+    expect(() => checkPublicBuild(unused)).toThrow(/shown nowhere/);
+    const odd = site({ "index.html": '<a href="/photos/x.svg">', "photos/x.svg": "<svg>" });
+    expect(() => checkPublicBuild(odd)).toThrow(/isn't an image/);
+  });
+});
+
+describe("pruneUnusedPhotos", () => {
+  it("removes photos no page references and keeps the rest", () => {
+    const dir = site({
+      "index.html": '<img src="/photos/7.jpg">',
+      "photos/7.jpg": "img",
+      "photos/8.jpg": "img",
+    });
+    expect(pruneUnusedPhotos(dir)).toBe(1);
+    expect(existsSync(join(dir, "photos", "7.jpg"))).toBe(true);
+    expect(existsSync(join(dir, "photos", "8.jpg"))).toBe(false);
+    expect(pruneUnusedPhotos(site({ "index.html": "ok" }))).toBe(0); // no photos dir
   });
 });

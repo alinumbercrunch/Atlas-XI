@@ -47,6 +47,12 @@ function makeDeps(calls) {
         return {};
       },
     },
+    photos: {
+      run: async () => {
+        calls.push("photos");
+        return {};
+      },
+    },
   };
 }
 
@@ -65,6 +71,7 @@ describe("runEtl", () => {
       "compute",
       "persist",
       "images",
+      "photos",
     ]);
     expect(summary.stages.discover).toBeTruthy();
     expect(summary.bestXiFilled).toBe(0);
@@ -112,5 +119,6 @@ describe("real stage modules", () => {
     const images = await mod("../scrapers/sofascore/images.js");
     expect(typeof images.downloadImages).toBe("function");
     expect(typeof images.playersNeedingImages).toBe("function");
+    expect(typeof (await mod("../scrapers/wikimedia/photos.js")).run).toBe("function");
   });
 });

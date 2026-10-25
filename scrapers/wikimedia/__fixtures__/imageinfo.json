@@ -1,0 +1,133 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 76017456,
+        "ns": 6,
+        "title": "File:RC Lens - AS Nancy-Lorraine (19-01-2019) 31.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/RC_Lens_-_AS_Nancy-Lorraine_%2819-01-2019%29_31.jpg/330px-RC_Lens_-_AS_Nancy-Lorraine_%2819-01-2019%29_31.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "thumbwidth": 256,
+            "thumbheight": 341,
+            "responsiveUrls": {
+              "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/RC_Lens_-_AS_Nancy-Lorraine_%2819-01-2019%29_31.jpg/960px-RC_Lens_-_AS_Nancy-Lorraine_%2819-01-2019%29_31.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+            },
+            "thumbattribs": {
+              "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/RC_Lens_-_AS_Nancy-Lorraine_%2819-01-2019%29_31.jpg/330px-RC_Lens_-_AS_Nancy-Lorraine_%2819-01-2019%29_31.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+              "decoding": "async",
+              "loading": "lazy",
+              "width": 256,
+              "height": 341,
+              "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/RC_Lens_-_AS_Nancy-Lorraine_%2819-01-2019%29_31.jpg/960px-RC_Lens_-_AS_Nancy-Lorraine_%2819-01-2019%29_31.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+            },
+            "url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/RC_Lens_-_AS_Nancy-Lorraine_%2819-01-2019%29_31.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:RC_Lens_-_AS_Nancy-Lorraine_(19-01-2019)_31.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=76017456",
+            "extmetadata": {
+              "Artist": {
+                "value": "<a href=\"//commons.wikimedia.org/w/index.php?title=User:Supporterh%C3%A9ninois&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:Supporterhéninois (page does not exist)\">Supporterhéninois</a>",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 80858706,
+        "ns": 6,
+        "title": "File:MohamedElHankouri2019.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/MohamedElHankouri2019.jpg/330px-MohamedElHankouri2019.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "thumbwidth": 256,
+            "thumbheight": 178,
+            "responsiveUrls": {
+              "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/MohamedElHankouri2019.jpg/960px-MohamedElHankouri2019.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+            },
+            "thumbattribs": {
+              "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/MohamedElHankouri2019.jpg/330px-MohamedElHankouri2019.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+              "decoding": "async",
+              "loading": "lazy",
+              "width": 256,
+              "height": 178,
+              "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/MohamedElHankouri2019.jpg/960px-MohamedElHankouri2019.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+            },
+            "url": "https://upload.wikimedia.org/wikipedia/commons/d/d1/MohamedElHankouri2019.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:MohamedElHankouri2019.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=80858706",
+            "extmetadata": {
+              "Artist": {
+                "value": "<a href=\"//commons.wikimedia.org/wiki/User:Rickazio\" title=\"User:Rickazio\">Rickazio</a>",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 4.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/4.0",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 109102066,
+        "ns": 6,
+        "title": "File:Abdou Harroui.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Abdou_Harroui.jpg/330px-Abdou_Harroui.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "thumbwidth": 256,
+            "thumbheight": 341,
+            "responsiveUrls": {
+              "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Abdou_Harroui.jpg/960px-Abdou_Harroui.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+            },
+            "thumbattribs": {
+              "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Abdou_Harroui.jpg/330px-Abdou_Harroui.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+              "decoding": "async",
+              "loading": "lazy",
+              "width": 256,
+              "height": 341,
+              "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Abdou_Harroui.jpg/960px-Abdou_Harroui.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+            },
+            "url": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Abdou_Harroui.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Abdou_Harroui.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=109102066",
+            "extmetadata": {
+              "Artist": {
+                "value": "<a href=\"//commons.wikimedia.org/w/index.php?title=User:EdgeGladiator2&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:EdgeGladiator2 (page does not exist)\">EdgeGladiator2</a>",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 4.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/4.0",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

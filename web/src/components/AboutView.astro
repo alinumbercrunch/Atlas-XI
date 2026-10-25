@@ -1,14 +1,15 @@
 ---
 import Base from "../layouts/Base.astro";
 import { db } from "../lib/db.js";
-import { getLeagues, getSummary, getCurrentSeason } from "../lib/queries.js";
-import { useT } from "../lib/i18n.js";
+import { getLeagues, getSummary, getCurrentSeason, getPhotoCredits } from "../lib/queries.js";
+import { useT, localePath } from "../lib/i18n.js";
 
 const { lang = "en" } = Astro.props;
 const t = useT(lang);
 const leagues = getLeagues(db);
 const s = getSummary(db);
 const season = getCurrentSeason(db)?.label ?? "—";
+const credits = getPhotoCredits(db);
 ---
 
 <Base title={t("nav_about")} lang={lang}>
@@ -79,6 +80,33 @@ const season = getCurrentSeason(db)?.label ?? "—";
     <h2>{t("about_s5_h")}</h2>
     <p set:html={t("about_s5_p")} />
   </section>
+
+  {
+    credits.length > 0 && (
+      <section class="card">
+        <h2>{t("credits_h")}</h2>
+        <p class="fine">{t("credits_note")}</p>
+        <ul class="credits">
+          {credits.map((c) => (
+            <li>
+              <a href={localePath(lang, `/player/${c.id}`)}>{c.name}</a> — {c.artist} ·{" "}
+              {c.licenseUrl ? (
+                <a href={c.licenseUrl} rel="license noopener noreferrer">
+                  {c.license}
+                </a>
+              ) : (
+                c.license
+              )}{" "}
+              ·{" "}
+              <a href={c.pageUrl} rel="noopener noreferrer">
+                {t("via_commons")}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
 
   <p class="src">{t("about_src", { eligible: s.eligible, leagues: leagues.length, season })}</p>
 
@@ -178,6 +206,16 @@ const season = getCurrentSeason(db)?.label ?? "—";
     .src {
       color: var(--muted);
       font-size: 0.82rem;
+    }
+    .credits {
+      margin: 0;
+      padding-left: 1.1rem;
+      columns: 2 320px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .credits a {
+      color: inherit;
     }
   </style>
 </Base>

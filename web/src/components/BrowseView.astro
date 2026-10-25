@@ -134,8 +134,8 @@ const statPositions = (id) =>
                   <td class="rank">{i + 1}</td>
                   <td class="pname">
                     <div class="pcell">
-                      {playerImage(p.sofascoreId) ? (
-                        <img class="mini" src={playerImage(p.sofascoreId)} alt={p.name} />
+                      {playerImage(p) ? (
+                        <img class="mini" src={playerImage(p)} alt={p.name} />
                       ) : (
                         <span class="mini mini--initials">{initials(p.name)}</span>
                       )}

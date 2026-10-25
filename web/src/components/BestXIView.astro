@@ -51,12 +51,8 @@ const lines = [
                   >
                     {filledSlot ? (
                       <>
-                        {playerImage(s.player.sofascoreId) ? (
-                          <img
-                            class="photo"
-                            src={playerImage(s.player.sofascoreId)}
-                            alt={s.player.name}
-                          />
+                        {playerImage(s.player) ? (
+                          <img class="photo" src={playerImage(s.player)} alt={s.player.name} />
                         ) : (
                           <span class="photo photo--initials">{initials(s.player.name)}</span>
                         )}

@@ -192,6 +192,11 @@ const dict = {
     stat_goals_prevented: "Goals prevented",
     stat_high_claims90: "High claims /90",
     stat_punches90: "Punches /90",
+    photo_by: "Photo:",
+    via_commons: "via Wikimedia Commons",
+    credits_h: "Photo credits",
+    credits_note:
+      "Player photos are freely licensed images from Wikimedia Commons, credited below. Players without a free photo are shown with their initials.",
     ratio_note:
       "Per match: successful / attempted (e.g. 3/5 dribbles). “—” = no detailed stats for that match.",
     ratio_duels_pct: "Duels",
@@ -373,6 +378,11 @@ const dict = {
     stat_goals_prevented: "Buts évités",
     stat_high_claims90: "Sorties aériennes /90",
     stat_punches90: "Dégagements du poing /90",
+    photo_by: "Photo :",
+    via_commons: "via Wikimedia Commons",
+    credits_h: "Crédits photo",
+    credits_note:
+      "Les photos des joueurs sont des images sous licence libre de Wikimedia Commons, créditées ci-dessous. Les joueurs sans photo libre apparaissent avec leurs initiales.",
     ratio_note:
       "Par match : réussis / tentés (ex. 3/5 dribbles). « — » = pas de statistiques détaillées pour ce match.",
     ratio_duels_pct: "Duels",

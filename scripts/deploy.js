@@ -1,6 +1,7 @@
 // Publish the public site to Cloudflare Pages: build with ATLAS_PUBLIC=1 into
-// web/dist-public (initials instead of SofaScore's photos), drop the photo folder Astro
-// copies from public/, verify no photo is left or referenced, then upload.
+// web/dist-public (free Commons photos or initials — never SofaScore's), drop SofaScore's
+// photo folder and any Commons photo no page shows (each shown one is credited), verify
+// the build, then upload.
 //
 // Usage:  npm run deploy                  (after a one-time `npx wrangler login`)
 //         npm run deploy -- --dry-run     build + verify only, upload nothing
@@ -41,9 +42,35 @@ const INLINE_CODE = [
   { re: /(href|src)="\s*javascript:/i, what: "a javascript: URL" },
 ];
 
+const htmlFiles = (dir) =>
+  fs
+    .readdirSync(dir, { recursive: true })
+    .map(String)
+    .filter((f) => f.endsWith(".html"));
+
+// Free photos referenced by any page, as file names under photos/.
+function referencedPhotos(dir) {
+  const used = new Set();
+  for (const f of htmlFiles(dir)) {
+    const html = fs.readFileSync(path.join(dir, f), "utf8");
+    for (const m of html.matchAll(/\/photos\/([\w.-]+)/g)) used.add(m[1]);
+  }
+  return used;
+}
+
+// Delete Commons photos no page shows, so nothing is published without its credit.
+function pruneUnusedPhotos(dir) {
+  const photosDir = path.join(dir, "photos");
+  if (!fs.existsSync(photosDir)) return 0;
+  const used = referencedPhotos(dir);
+  const unused = fs.readdirSync(photosDir).filter((f) => !used.has(f));
+  for (const f of unused) fs.rmSync(path.join(photosDir, f));
+  return unused.length;
+}
+
 // Throw unless `dir` is a complete, safe public build: a home page, the security headers,
-// no player photo (or reference to one), and no inline code that would break — or need
-// loosening — the CSP. Returns the number of files to upload.
+// no SofaScore photo (or reference to one), only shown + image-typed Commons photos, and
+// no inline code that would break — or need loosening — the CSP. Returns the file count.
 function checkPublicBuild(dir) {
   if (!fs.existsSync(path.join(dir, "index.html"))) {
     throw new Error(`No index.html in ${dir} — the build did not produce a site`);
@@ -54,9 +81,18 @@ function checkPublicBuild(dir) {
   if (missing.length) throw new Error(`Refusing to publish: _headers lacks ${missing.join(", ")}`);
 
   const files = fs.readdirSync(dir, { recursive: true }).map(String);
-  const photos = files.filter((f) => /^players[\\/]/.test(f));
-  if (photos.length) throw new Error(`Refusing to publish: ${photos.length} player photos found`);
-  for (const f of files.filter((name) => name.endsWith(".html"))) {
+  const sofascorePhotos = files.filter((f) => /^players[\\/]/.test(f));
+  if (sofascorePhotos.length) {
+    throw new Error(`Refusing to publish: ${sofascorePhotos.length} player photos found`);
+  }
+  const used = referencedPhotos(dir);
+  for (const f of files.filter((name) => /^photos[\\/]/.test(name))) {
+    const name = path.basename(f);
+    if (!/\.(jpe?g|png|webp)$/i.test(name))
+      throw new Error(`Refusing to publish: ${f} isn't an image`);
+    if (!used.has(name)) throw new Error(`Refusing to publish: ${f} is shown nowhere (no credit)`);
+  }
+  for (const f of htmlFiles(dir)) {
     const html = fs.readFileSync(path.join(dir, f), "utf8");
     if (html.includes("/players/")) {
       throw new Error(`Refusing to publish: ${f} references a player photo`);
@@ -69,9 +105,11 @@ function checkPublicBuild(dir) {
 
 function deploy({ dryRun = false } = {}) {
   if (!PROJECT_NAME.test(PROJECT)) throw new Error(`Invalid CF_PAGES_PROJECT "${PROJECT}"`);
-  console.log("[deploy] building the public site (no photos)…");
+  console.log("[deploy] building the public site (free photos only)…");
   runBin("astro", "bin/astro.mjs", ["build", "--root", "web"], { ATLAS_PUBLIC: "1" });
   fs.rmSync(path.join(OUT, "players"), { recursive: true, force: true }); // copied from public/
+  const pruned = pruneUnusedPhotos(OUT);
+  if (pruned) console.log(`[deploy] left out ${pruned} free photos no page shows`);
   const count = checkPublicBuild(OUT);
   if (dryRun) {
     console.log(`[deploy] dry run: ${count} files verified in ${OUT}; nothing uploaded`);
@@ -88,7 +126,7 @@ function deploy({ dryRun = false } = {}) {
   console.log("[deploy] done ✅");
 }
 
-module.exports = { checkPublicBuild };
+module.exports = { checkPublicBuild, pruneUnusedPhotos };
 
 if (require.main === module) {
   try {

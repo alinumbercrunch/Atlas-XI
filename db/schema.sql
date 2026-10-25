@@ -127,6 +127,20 @@ CREATE TABLE IF NOT EXISTS player_season_stats (
   PRIMARY KEY (player_id, season_year, league_id)
 );
 
+-- Freely-licensed player photos from Wikimedia Commons, matched exactly through
+-- Wikidata's Transfermarkt ID, with the attribution their licences require.
+-- file NULL = checked, nothing usable (so the lookup isn't repeated every run).
+CREATE TABLE IF NOT EXISTS player_photos (
+  player_id   INTEGER PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+  file        TEXT,                                 -- name under web/public/photos/
+  title       TEXT,                                 -- Commons title, "File:…"
+  page_url    TEXT,                                 -- Commons file page (attribution link)
+  artist      TEXT,                                 -- author, plain text
+  license     TEXT,                                 -- e.g. "CC BY-SA 4.0"
+  license_url TEXT,
+  checked_at  TEXT NOT NULL
+);
+
 -- The computed Best XI (one row per formation slot), written by the rating step so
 -- the frontend can read it directly without importing the selection logic.
 CREATE TABLE IF NOT EXISTS best_xi (

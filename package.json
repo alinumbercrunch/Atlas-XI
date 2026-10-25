@@ -12,6 +12,7 @@
     "sofa:stats": "node scrapers/sofascore/run.js",
     "sofa:images": "node scrapers/sofascore/images.js",
     "sofa:history": "node scrapers/sofascore/history.js",
+    "photos": "node scrapers/wikimedia/photos.js",
     "rate": "node rating/run.js",
     "etl": "node etl/run.js",
     "nightly": "npm run etl && npm run web:build && npm run deploy",

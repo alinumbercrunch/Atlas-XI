@@ -12,7 +12,7 @@ const { getDb, initSchema } = require("../db");
 const { seed } = require("../db/seed");
 const { envNumber } = require("../lib/env");
 
-const ALL_STAGES = ["discover", "stats", "history", "clubmap", "rate", "images"];
+const ALL_STAGES = ["discover", "stats", "history", "clubmap", "rate", "images", "photos"];
 
 async function runEtl(opts = {}) {
   const {
@@ -31,6 +31,7 @@ async function runEtl(opts = {}) {
   const images = deps.images || require("../scrapers/sofascore/images");
   const competitions = deps.competitions || require("../scrapers/transfermarkt/competitions");
   const history = deps.history || require("../scrapers/sofascore/history");
+  const photos = deps.photos || require("../scrapers/wikimedia/photos");
 
   const ownsDb = !opts.db;
   const db = opts.db || initSchema(getDb());
@@ -73,6 +74,9 @@ async function runEtl(opts = {}) {
   }
   if (stages.includes("images")) {
     await time("images", () => images.downloadImages(images.playersNeedingImages(db), {}));
+  }
+  if (stages.includes("photos")) {
+    await time("photos", () => photos.run({ db, force }));
   }
 
   const eligible = db

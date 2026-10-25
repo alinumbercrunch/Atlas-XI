@@ -11,6 +11,7 @@ web/.astro/
 
 # Downloaded player images (regenerable via npm run sofa:images)
 web/public/players/
+web/public/photos/
 
 # Local data (regenerable by the scrapers)
 data/

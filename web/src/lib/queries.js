@@ -66,6 +66,7 @@ export function getBrowsePlayers(db, { season = currentSeasonId(db) } = {}) {
     .prepare(
       `SELECT p.id, p.name, p.primary_position AS position, p.eligibility_status AS status,
               p.market_value AS marketValue, p.citizenships, p.sofascore_id AS sofascoreId,
+              ph.file AS photoFile,
               ps.score, ps.minutes, ps.matches_count AS matches, ps.wavg_rating AS wavg,
               c.name AS club,
               -- Prefer the current club's league; fall back to where he played most.
@@ -80,6 +81,7 @@ export function getBrowsePlayers(db, { season = currentSeasonId(db) } = {}) {
        FROM players p
        JOIN player_scores ps ON ps.player_id = p.id AND ps.season_id = ?
        LEFT JOIN clubs c ON c.id = p.club_id
+       LEFT JOIN player_photos ph ON ph.player_id = p.id AND ph.file IS NOT NULL
        WHERE p.eligibility_status IN ('eligible', 'review') AND ps.score > 0
          AND ps.minutes >= ?
        ORDER BY ps.score DESC`,
@@ -100,11 +102,13 @@ export function getBestXI(db, { season = currentSeasonId(db) } = {}) {
     .prepare(
       `SELECT b.slot, b.slot_index,
               p.id, p.name, p.primary_position AS position, p.sofascore_id AS sofascoreId,
+              ph.file AS photoFile,
               ps.score, c.name AS club
        FROM best_xi b
        LEFT JOIN players p ON p.id = b.player_id
        LEFT JOIN player_scores ps ON ps.player_id = b.player_id AND ps.season_id = b.season_id
        LEFT JOIN clubs c ON c.id = p.club_id
+       LEFT JOIN player_photos ph ON ph.player_id = p.id AND ph.file IS NOT NULL
        WHERE b.season_id = ?
        ORDER BY b.slot_index`,
     )
@@ -112,7 +116,14 @@ export function getBestXI(db, { season = currentSeasonId(db) } = {}) {
   const xi = rows.map((r) => ({
     slot: r.slot,
     player: r.id
-      ? { id: r.id, name: r.name, score: r.score, club: r.club, sofascoreId: r.sofascoreId }
+      ? {
+          id: r.id,
+          name: r.name,
+          score: r.score,
+          club: r.club,
+          sofascoreId: r.sofascoreId,
+          photoFile: r.photoFile,
+        }
       : null,
   }));
   return { xi, filled: xi.filter((s) => s.player).length };
@@ -141,6 +152,8 @@ export function getPlayer(db, id, { season = currentSeasonId(db) } = {}) {
       `SELECT p.id, p.name, p.primary_position AS position, p.eligibility_status AS status,
               p.market_value AS marketValue, p.citizenships, p.senior_a_caps AS seniorCaps,
               p.birthplace, p.sofascore_id AS sofascoreId,
+              ph.file AS photoFile, ph.artist AS photoArtist, ph.license AS photoLicense,
+              ph.license_url AS photoLicenseUrl, ph.page_url AS photoPageUrl,
               c.name AS club,
               COALESCE(
                 c.league_id,
@@ -154,6 +167,7 @@ export function getPlayer(db, id, { season = currentSeasonId(db) } = {}) {
               ps.wavg_rating AS wavg, ps.shrunk_rating AS shrunk
        FROM players p
        LEFT JOIN clubs c ON c.id = p.club_id
+       LEFT JOIN player_photos ph ON ph.player_id = p.id AND ph.file IS NOT NULL
        JOIN player_scores ps ON ps.player_id = p.id AND ps.season_id = ?
        WHERE p.id = ?`,
     )
@@ -195,6 +209,24 @@ function seasonKey(year) {
 
 // A player's per-season career trajectory: one fair score per season (aggregating
 // across leagues that season). Same formula as the rating engine (baseline 6.7, K 500).
+// Attribution for every free photo the site shows — i.e. of the rated players who have
+// a page (the licences require it; deploy prunes photos no page uses).
+export function getPhotoCredits(db, { season = currentSeasonId(db) } = {}) {
+  if (!db) return [];
+  return db
+    .prepare(
+      `SELECT p.id, p.name, ph.artist, ph.license, ph.license_url AS licenseUrl,
+              ph.page_url AS pageUrl
+       FROM player_photos ph
+       JOIN players p ON p.id = ph.player_id
+       JOIN player_scores ps ON ps.player_id = p.id AND ps.season_id = ?
+       WHERE ph.file IS NOT NULL AND p.eligibility_status IN ('eligible', 'review')
+         AND ps.score > 0
+       ORDER BY p.name`,
+    )
+    .all(season);
+}
+
 export function getPlayerSeasons(db, id) {
   if (!db) return [];
   const BASELINE = 6.2; // keep in sync with rating/score.js

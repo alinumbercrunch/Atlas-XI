@@ -11,6 +11,7 @@ import {
   getScoredPlayerIds,
   getPlayerSeasons,
   getCurrentSeason,
+  getPhotoCredits,
 } from "./queries.js";
 
 // Build a small realistic DB: two eligible players with Premier League stats.
@@ -101,6 +102,29 @@ describe("query layer", () => {
     expect(p.coefficient).toBeCloseTo(1, 5); // Premier League
     expect(p.matchLog.length).toBe(1);
     expect(p.matchLog[0].league).toBe("Premier League");
+    db.close();
+  });
+
+  it("exposes free photos and credits them only for players the site shows", () => {
+    const db = seededDb();
+    const add = db.prepare(
+      `INSERT INTO player_photos (player_id, file, title, page_url, artist, license, license_url, checked_at)
+       VALUES (?, ?, 'File:X.jpg', 'https://commons.wikimedia.org/wiki/File:X.jpg', 'Ann', 'CC0', NULL, 'now')`,
+    );
+    add.run(1, "1.jpg");
+    db.prepare(
+      "INSERT INTO players (id, name, eligibility_status) VALUES (9, 'Unrated', 'eligible')",
+    ).run();
+    add.run(9, "9.jpg"); // has a photo but no score -> no page -> no credit
+    expect(getBrowsePlayers(db).find((p) => p.id === 1).photoFile).toBe("1.jpg");
+    expect(getBestXI(db).xi.find((s) => s.slot === "ST").player.photoFile).toBe("1.jpg");
+    expect(getPlayer(db, 1)).toMatchObject({
+      photoFile: "1.jpg",
+      photoArtist: "Ann",
+      photoLicense: "CC0",
+    });
+    expect(getPlayer(db, 2).photoFile).toBeNull();
+    expect(getPhotoCredits(db).map((c) => c.name)).toEqual(["Striker One"]);
     db.close();
   });
 
