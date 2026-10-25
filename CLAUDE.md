@@ -53,7 +53,13 @@ npm run db:seed                                   # create+seed SQLite (leagues 
 npm test            # Vitest      (test:watch, test:coverage)
 npm run lint        # ESLint      (npm run lint:fix to autofix)
 npm run format      # Prettier    (npm run format:check to verify)
+npm run nightly     # ETL + site build (what the scheduled task runs)
 ```
+
+**Nightly refresh (Windows):** `powershell -ExecutionPolicy Bypass -File scripts\register-nightly.ps1`
+registers the "Atlas XI nightly" scheduled task (03:30, current user, missed runs start on wake), logging to
+`data\logs\nightly.log`. The scrapers' own gates (cooldown, budget, weekly discovery, recheck windows) keep each
+run small, so it is safe to run daily.
 
 ## Engineering standards (apply to EVERY feature)
 

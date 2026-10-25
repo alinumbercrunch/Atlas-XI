@@ -14,6 +14,7 @@
     "sofa:history": "node scrapers/sofascore/history.js",
     "rate": "node rating/run.js",
     "etl": "node etl/run.js",
+    "nightly": "npm run etl && npm run web:build",
     "web:dev": "astro dev --root web",
     "web:build": "astro build --root web",
     "web:preview": "astro preview --root web",
