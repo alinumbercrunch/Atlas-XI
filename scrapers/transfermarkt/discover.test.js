@@ -36,17 +36,19 @@ describe("parseLastPage", () => {
 
 describe("discoverByNation", () => {
   it("walks every position's list, paginates, and de-duplicates", async () => {
-    // Fake client: the same fixture for every page, recording (position, page) calls.
+    // Fake client recording (position, page): the real list page for CBs and DMs (the same
+    // 25 players twice), empty lists elsewhere — parsing the big fixture is the slow part.
+    const list = fx("list-morocco.html");
     const calls = [];
     const client = {
       listMostValuable: async (_land, page, { positionId }) => {
         calls.push([positionId, page]);
-        return fx("list-morocco.html");
+        return positionId === 3 || positionId === 6 ? list : "<html></html>";
       },
     };
     const { stubs, failedPositions } = await discoverByNation(client, { maxPages: 2 });
     expect(failedPositions).toEqual([]);
-    // Same 25 players everywhere => dedupe by tmId collapses to 25 unique players.
+    // Same 25 players on every page => dedupe by tmId collapses to 25 unique players.
     expect(stubs).toHaveLength(25);
     expect(new Set(calls.map(([pos]) => pos))).toEqual(new Set(TM_POSITION_IDS));
     expect(calls.filter(([pos]) => pos === 3).map(([, page]) => page)).toEqual([1, 2]);

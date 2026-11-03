@@ -16,7 +16,7 @@ function stubClient(statuses, opts = {}) {
     ...opts,
   });
   let i = 0;
-  client._browser = {}; // skip open()
+  client._browser = { close: async () => {} }; // skip open()
   client.urls = [];
   client._page = {
     goto: async (url) => {
@@ -150,5 +150,37 @@ describe("player photos", () => {
     };
     expect(String(await c.playerImage(42))).toBe("img");
     expect(c.urls).toEqual([`${IMG}/player/42/image`]);
+  });
+});
+
+describe("SofascoreClient resilience", () => {
+  it("stops the run as 'offline' when there's no internet — and records no cooldown", async () => {
+    const cooldownPath = tmpCooldown();
+    const c = stubClient([200], { retries: 2, cooldownPath });
+    c._page.goto = async () => {
+      throw new Error("page.goto: net::ERR_NAME_NOT_RESOLVED at https://www.sofascore.com/x");
+    };
+    const err = await c.getJson("/x").catch((e) => e);
+    expect(err).toBeInstanceOf(SofascoreStopError);
+    expect(err.reason).toBe("offline");
+    expect(existsSync(cooldownPath)).toBe(false); // SofaScore didn't refuse us
+  });
+
+  it("relaunches a browser that died (e.g. the PC slept) and carries on", async () => {
+    const freshPage = {
+      goto: async () => ({ status: () => 200 }),
+      evaluate: async () => '{"ok":true}',
+    };
+    const launch = vi.fn(async () => ({
+      version: () => "149.0.0.0",
+      close: async () => {},
+      newContext: async () => ({ newPage: async () => freshPage }),
+    }));
+    const c = stubClient([200], { launch });
+    c._page.goto = async () => {
+      throw new Error("page.goto: Target page, context or browser has been closed");
+    };
+    expect(await c.getJson("/x")).toEqual({ ok: true });
+    expect(launch).toHaveBeenCalledTimes(1);
   });
 });

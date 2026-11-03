@@ -127,5 +127,5 @@ describe("real stage modules", () => {
     expect(typeof images.downloadImages).toBe("function");
     expect(typeof images.playersNeedingImages).toBe("function");
     expect(typeof (await mod("../scrapers/wikimedia/photos.js")).run).toBe("function");
-  });
+  }, 30000); // loads Playwright and every stage: slow on a busy machine, not a hang
 });

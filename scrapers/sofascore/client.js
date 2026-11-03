@@ -24,9 +24,15 @@ class SofascoreStopError extends Error {
   constructor(message, reason) {
     super(message);
     this.name = "SofascoreStopError";
-    this.reason = reason; // "blocked" | "budget" | "cooldown"
+    this.reason = reason; // "blocked" | "budget" | "cooldown" | "offline"
   }
 }
+
+// No internet (DNS/connection gone): retrying player after player can't help — stop.
+const OFFLINE =
+  /net::ERR_(NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|NETWORK_CHANGED|ADDRESS_UNREACHABLE|NETWORK_IO_SUSPENDED)/;
+// The browser died under us (e.g. the PC slept): relaunch it instead of failing every call.
+const BROWSER_GONE = /Target page, context or browser has been closed|browser has disconnected/i;
 
 // For per-player loops: if `err` is a stop, record its reason on `counts`, log it, and
 // return true so the caller breaks out (what was stored so far is kept).
@@ -62,6 +68,7 @@ class SofascoreClient {
     this.backoff = opts.backoff ?? 1500; // ms, × attempt, for transient errors
     this.cooldown = opts.cooldown ?? 20000; // ms, longer pause when rate-limited (429)
     this.sessionPath = opts.sessionPath === undefined ? SESSION_PATH : opts.sessionPath;
+    this._launch = opts.launch || (() => chromium.launch({ headless: true }));
     this._browser = null;
     this._context = null;
     this._page = null;
@@ -72,7 +79,7 @@ class SofascoreClient {
 
   async open() {
     if (this._browser) return;
-    this._browser = await chromium.launch({ headless: true });
+    this._browser = await this._launch();
     // UA of the *actual* engine version, minus "HeadlessChrome": a mismatch with the
     // client-hint headers Chromium sends would be an easy bot tell.
     const ctxOpts = { userAgent: chromeUserAgent(this._browser.version()), locale: "en-US" };
@@ -97,6 +104,25 @@ class SofascoreClient {
     this._browser = null;
     this._context = null;
     this._page = null;
+  }
+
+  // Drop a dead browser (no session save — there's nothing left to save) so the next
+  // call relaunches it.
+  async _discard() {
+    const browser = this._browser;
+    this._browser = this._context = this._page = null;
+    await browser?.close().catch(() => {});
+  }
+
+  // After a failed request: relaunch a dead browser; turn "no internet" into a stop.
+  async _recover(err) {
+    if (BROWSER_GONE.test(err.message)) await this._discard();
+    return OFFLINE.test(err.message)
+      ? new SofascoreStopError(
+          `No internet connection (${err.message.match(OFFLINE)[0]})`,
+          "offline",
+        )
+      : err;
   }
 
   // When a refusal's cooldown ends (ms timestamp), or 0 if none is recorded.
@@ -157,12 +183,12 @@ class SofascoreClient {
         "cooldown",
       );
     }
-    await this.open();
     const url = path.startsWith("http") ? path : `${this.base}${path}`;
     let lastErr;
     for (let attempt = 1; attempt <= this.retries; attempt++) {
       await this._pace();
       try {
+        await this.open(); // per attempt: relaunches a browser that died
         const resp = await this._page.goto(url, {
           waitUntil: "domcontentloaded",
           timeout: this.timeout,
@@ -189,8 +215,9 @@ class SofascoreClient {
         return json;
       } catch (err) {
         if (err instanceof SofascoreStopError) throw this._recordRefusal(err);
-        if (attempt === this.retries) throw err;
-        lastErr = err;
+        const recovered = await this._recover(err);
+        if (attempt === this.retries) throw recovered;
+        lastErr = recovered;
         await sleep(this.backoff * attempt);
       }
     }
@@ -212,13 +239,15 @@ class SofascoreClient {
   // Fetch a binary asset (e.g. a player photo) as a Buffer; null on 404. Assets come
   // from the image CDN, so the data-API cooldown neither applies nor gets recorded.
   async getImageBytes(path) {
-    await this.open();
     await this._pace();
     const url = path.startsWith("http") ? path : `${this.base}${path}`;
-    const resp = await this._page.goto(url, {
-      waitUntil: "domcontentloaded",
-      timeout: this.timeout,
-    });
+    let resp;
+    try {
+      await this.open();
+      resp = await this._page.goto(url, { waitUntil: "domcontentloaded", timeout: this.timeout });
+    } catch (err) {
+      throw await this._recover(err); // dead browser relaunches next call; offline stops
+    }
     const status = resp?.status();
     if (status === 403 || status === 429)
       throw new SofascoreStopError(`SofaScore refused us (${status}) for ${url}`, "blocked");

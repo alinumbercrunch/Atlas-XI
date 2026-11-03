@@ -62,7 +62,7 @@ npm run nightly     # ETL + site build (what the scheduled task runs)
 ```
 
 **Nightly refresh (Windows):** `powershell -ExecutionPolicy Bypass -File scripts\register-nightly.ps1`
-registers the "Atlas XI nightly" scheduled task (03:30, current user, missed runs start on wake), logging to
+registers the "Atlas XI nightly" scheduled task (daily 13:00 — a time the PC is usually on; current user; a missed run starts on wake), logging to
 `data\logs\nightly.log`. The scrapers' own gates (cooldown, budget, weekly discovery, recheck windows) keep each
 run small, so it is safe to run daily.
 

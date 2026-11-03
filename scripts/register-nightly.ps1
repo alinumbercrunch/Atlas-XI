@@ -1,10 +1,11 @@
 # Registers (or updates) the Windows scheduled task that refreshes Atlas XI nightly:
 # `npm run nightly` (ETL, then site build), appending output to data\logs\nightly.log.
-# Runs as the current user while logged in; a missed run (PC off/asleep) starts on wake.
+# Runs as the current user while logged in, at a time the PC is usually on (default 13:00);
+# a missed run (PC off/asleep) starts on wake.
 #
-# Usage:   powershell -ExecutionPolicy Bypass -File scripts\register-nightly.ps1 [-At 03:30]
+# Usage:   powershell -ExecutionPolicy Bypass -File scripts\register-nightly.ps1 [-At 13:00]
 # Remove:  Unregister-ScheduledTask -TaskName "Atlas XI nightly" -Confirm:$false
-param([string]$At = "03:30")
+param([string]$At = "13:00")
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
