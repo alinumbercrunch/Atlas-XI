@@ -166,9 +166,41 @@ const lines = [
       font-size: 0.85rem;
       margin-top: 1rem;
     }
+    .slot .name,
+    .slot .club {
+      overflow-wrap: break-word;
+      max-width: 100%;
+    }
+    /* Phones: a back four must fit the width, so cards shrink (min-width: 0) to share it. */
     @media (max-width: 640px) {
+      .pitch {
+        padding: 1.25rem 0.5rem;
+        gap: 1.25rem;
+      }
+      .line {
+        gap: 0.4rem;
+      }
       .slot {
-        width: 92px;
+        width: auto;
+        flex: 0 1 96px;
+        min-width: 0;
+        padding: 0.55rem 0.3rem;
+      }
+      .photo {
+        width: 52px;
+        height: 52px;
+      }
+      .photo--initials {
+        font-size: 1.1rem;
+      }
+      .slot .name {
+        font-size: 0.78rem;
+      }
+      .slot .score {
+        font-size: 0.95rem;
+      }
+      .slot .club {
+        font-size: 0.65rem;
       }
     }
   </style>

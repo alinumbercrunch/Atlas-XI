@@ -134,6 +134,37 @@ const otherHref = localePath(otherLang, bare);
         border-color: var(--red);
         color: var(--red);
       }
+      .brand,
+      nav a {
+        white-space: nowrap;
+      }
+      /* Phones: brand on its own row, the nav below it (wrapping whole links, never words). */
+      @media (max-width: 640px) {
+        .site {
+          flex-wrap: wrap;
+          gap: 0.5rem;
+          padding: 0.7rem 1rem;
+        }
+        nav {
+          flex: 1 1 100%;
+          flex-wrap: wrap;
+          gap: 0.25rem;
+        }
+        nav a {
+          font-size: 0.85rem;
+          padding: 0.35rem 0.7rem;
+        }
+        nav a.lang {
+          position: absolute; /* top-right, beside the brand (the sticky header anchors it) */
+          top: 0.7rem;
+          right: 1rem;
+        }
+        main,
+        footer {
+          padding-left: 1rem;
+          padding-right: 1rem;
+        }
+      }
       main {
         max-width: 1100px;
         margin: 0 auto;
@@ -212,19 +243,20 @@ const otherHref = localePath(otherLang, bare);
         line-height: 1.4;
         letter-spacing: 0;
         width: max-content;
-        max-width: 240px;
+        max-width: min(240px, 80vw);
         text-align: left;
         white-space: normal;
-        opacity: 0;
+        /* display, not opacity: a transparent tip still takes layout space, and near the
+           right edge it widened the page into a sideways scroll on phones. */
+        display: none;
         pointer-events: none;
-        transition: opacity 0.12s ease;
         z-index: 30;
         box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
         text-transform: none;
       }
       .info:hover::after,
       .info:focus::after {
-        opacity: 1;
+        display: block;
       }
 
       /* Stat row used on the landing hero */
