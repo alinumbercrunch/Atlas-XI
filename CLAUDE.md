@@ -134,7 +134,7 @@ Status line below. Keep it current so it stays trustworthy; don't let it drift f
 
 **All 6 phases ✅** — SofaScore access · schema+seed · TM discovery+eligibility · SofaScore stats · rating engine+Best XI ·
 ETL orchestration · Astro frontend (Best XI + Browse). Plus: auto season rollover, detailed position stats
-(player card + Browse sort), low-profile incremental scraping, per-match made/total columns in the match log, value-independent TM discovery (incl. Botola squads: players without a market value), public site on Cloudflare Pages with strict security headers and credited Wikimedia Commons photos. 199 tests. Tooling: ESLint, Prettier, Husky, Vitest.
+(player card + Browse sort), low-profile incremental scraping, per-match made/total columns in the match log, value-independent TM discovery (incl. Botola squads: players without a market value), public site on Cloudflare Pages with strict security headers and credited Wikimedia Commons photos. 200 tests. Tooling: ESLint, Prettier, Husky, Vitest.
 **Run it:** `npm run etl` (populate: discover → stats → history → clubmap → rate → images → photos) → `npm run web:build` (or `web:dev`).
 Browse labels a player by his **current club's league** (TM competition map); score still reflects actual minutes.
 **v1 is feature-complete.** Likely next work: a full data populate (long scrape), tuning coefficients/baseline/K,

@@ -164,6 +164,25 @@ describe("run (Botola squads)", () => {
   });
 });
 
+describe("run (Botola squad outage)", () => {
+  it("keeps discovery due when a squad page failed", async () => {
+    const db = initSchema(getDb(":memory:"));
+    seed(db);
+    const client = tmClient({
+      squadPage: async (clubId) => {
+        if (clubId === "6371") throw new Error("502 Bad Gateway"); // FUS Rabat
+        return "<html></html>";
+      },
+    });
+    const counts = await run({ db, client, now });
+    expect(counts.incomplete).toEqual(["FUS Rabat"]);
+    expect(db.prepare("SELECT value FROM schema_meta WHERE key = 'tm_discovered_at'").get()).toBe(
+      undefined,
+    );
+    db.close();
+  });
+});
+
 describe("TransfermarktClient refusals", () => {
   it("turns a persistent 403 into TransfermarktStopError", async () => {
     const refused = Object.assign(new Error("Request failed (403)"), { status: 403 });

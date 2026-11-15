@@ -16,8 +16,8 @@ const TM_LIST_PAGE_CAP = 20;
 // fringe Botola players — so discovery walks these competitions' squads as well.
 const SQUAD_COMPETITIONS = ["MAR1"];
 
-const isStop = (err) => err.name === "TransfermarktStopError";
-const firstLine = (err) => String(err.message).split("\n")[0];
+const isStop = (err) => err?.name === "TransfermarktStopError";
+const firstLine = (err) => String(err?.message ?? err).split("\n")[0];
 
 // Parse one page of the most-valuable list into player stubs.
 function parseList(html) {
