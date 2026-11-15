@@ -67,12 +67,20 @@ describe("applyClubLeagues", () => {
 });
 
 describe("buildClubLeagueMap", () => {
-  it("paginates competitions with an injected fetch", async () => {
-    // Serve the Segunda fixture for every code; delay 0 for a fast test.
+  it("fetches every competition with an injected fetch", async () => {
+    // A minimal page per code (parsing real pages is covered above; 16 full fixtures
+    // made this test slow enough to time out on a busy machine).
+    const urls = [];
     const map = await buildClubLeagueMap({
-      fetchImpl: async () => fx("competition-esp2.html"),
+      fetchImpl: async (url) => {
+        urls.push(url);
+        const code = url.match(/wettbewerb\/(\w+)\//)[1];
+        return `<table class="items"><tr><td><a href="/c/startseite/verein/1">Club ${code}</a></td></tr></table>`;
+      },
       delay: 0,
     });
-    expect(map.get("Racing Santander")).toBeTruthy();
+    expect(urls).toHaveLength(Object.keys(COMPETITION_CODES).length);
+    expect(map.get("Club MAR1")).toBe("mar-1");
+    expect(map.get("Club ES2")).toBe("esp-2");
   });
 });
