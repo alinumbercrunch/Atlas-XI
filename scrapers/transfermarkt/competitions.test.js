@@ -3,7 +3,9 @@ import { join } from "path";
 import { getDb, initSchema } from "../../db/index.js";
 import { seed } from "../../db/seed.js";
 import {
+  COMPETITION_CODES,
   parseLeagueClubs,
+  parseLeagueClubLinks,
   applyClubLeagues,
   buildClubLeagueMap,
   normalizeClub,
@@ -17,6 +19,21 @@ describe("parseLeagueClubs", () => {
   it("extracts the Segunda club list", () => {
     expect(clubs.length).toBeGreaterThan(18);
     expect(clubs).toContain("Racing Santander"); // the case we care about
+  });
+});
+
+describe("parseLeagueClubLinks", () => {
+  it("extracts each Botola club once, with its TM id", () => {
+    const clubs = parseLeagueClubLinks(fx("competition-mar1.html"));
+    expect(clubs).toHaveLength(16);
+    expect(new Set(clubs.map((c) => c.tmId)).size).toBe(16);
+    expect(clubs.every((c) => /^\d+$/.test(c.tmId))).toBe(true);
+    // The TM spelling our players carry (SofaScore says "Fath Union Sport").
+    expect(clubs).toContainEqual({ name: "FUS Rabat", tmId: "6371" });
+  });
+
+  it("maps the Botola, so its clubs get a league label", () => {
+    expect(COMPETITION_CODES["mar-1"]).toBe("MAR1");
   });
 });
 

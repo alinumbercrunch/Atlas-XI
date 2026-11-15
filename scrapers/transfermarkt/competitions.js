@@ -1,12 +1,14 @@
 // Authoritative club -> league mapping from Transfermarkt competition pages.
 // Player clubs come from Transfermarkt too, so matching by (normalized) name is
 // reliable and lets us label a player by his CURRENT club's league even before he
-// has logged any minutes there (e.g. a just-loaned player). Botola is intentionally
-// omitted (its clubs are covered by match-derived mapping in the rate step).
+// has logged any minutes there (e.g. a just-loaned player). SofaScore spells some clubs
+// differently (Botola: "FUS Rabat" vs "Fath Union Sport"), so match-derived mapping
+// can't label a player's TM club — every tracked league needs its TM code here.
 const { fetchWithHeaders } = require("../../lib/fetchWithHeaders");
 const { parseHtml } = require("../../lib/parseHtml");
 const { getDb, initSchema } = require("../../db");
 const { currentSeason } = require("../../lib/season");
+const { competitionUrl } = require("./client");
 
 const SEASON = currentSeason().startYear; // TM's saison_id is the start year
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -28,6 +30,7 @@ const COMPETITION_CODES = {
   "fra-2": "FR2",
   "sco-1": "SC1",
   "ned-2": "NL2",
+  "mar-1": "MAR1",
 };
 
 function normalizeClub(name) {
@@ -38,26 +41,29 @@ function normalizeClub(name) {
     .replace(/[^a-z0-9]/g, "");
 }
 
-// Parse the club names from a TM competition "startseite" page (first items table).
-function parseLeagueClubs(html) {
+// Parse the clubs ({ name, tmId }) from a TM competition "startseite" page (first items
+// table). Each club is linked more than once (logo + name); the logo link has no text.
+function parseLeagueClubLinks(html) {
   const $ = parseHtml(html);
-  return [
-    ...new Set(
-      $("table.items")
-        .first()
-        .find('a[href*="/startseite/verein/"]')
-        .map((i, el) => $(el).text().trim())
-        .get()
-        .filter(Boolean),
-    ),
-  ];
+  const byId = new Map();
+  $("table.items")
+    .first()
+    .find('a[href*="/startseite/verein/"]')
+    .each((i, el) => {
+      const name = $(el).text().trim();
+      const tmId = ($(el).attr("href") || "").match(/\/verein\/(\d+)/)?.[1];
+      if (name && tmId && !byId.has(tmId)) byId.set(tmId, { name, tmId });
+    });
+  return [...byId.values()];
 }
+
+const parseLeagueClubs = (html) => [...new Set(parseLeagueClubLinks(html).map((c) => c.name))];
 
 async function fetchLeagueClubs(
   code,
   { fetchImpl = fetchWithHeaders, season = SEASON, retries = 3, backoff = 1000 } = {},
 ) {
-  const url = `https://www.transfermarkt.com/x/startseite/wettbewerb/${code}/plus/?saison_id=${season}`;
+  const url = competitionUrl(code, season);
   let lastErr;
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
@@ -133,6 +139,7 @@ async function run() {
 module.exports = {
   COMPETITION_CODES,
   parseLeagueClubs,
+  parseLeagueClubLinks,
   fetchLeagueClubs,
   buildClubLeagueMap,
   applyClubLeagues,

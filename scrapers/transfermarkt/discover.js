@@ -1,5 +1,7 @@
 const { parseHtml } = require("../../lib/parseHtml");
 const { parseMarketValue, mapPosition } = require("./parse");
+const { parseLeagueClubLinks } = require("./competitions");
+const { currentSeason } = require("../../lib/season");
 
 // Transfermarkt's "most valuable players" list filtered by nationality is our
 // targeted discovery source: it includes dual-nationals whose Moroccan citizenship
@@ -10,6 +12,12 @@ const MOROCCO_LAND_ID = 107;
 // TM spielerposition_id: GK, sweeper, CB, LB, RB, DM, CM, RM, LM, AM, LW, RW, SS, CF.
 const TM_POSITION_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const TM_LIST_PAGE_CAP = 20;
+// The value lists also skip every player *without* a market value — many young and
+// fringe Botola players — so discovery walks these competitions' squads as well.
+const SQUAD_COMPETITIONS = ["MAR1"];
+
+const isStop = (err) => err.name === "TransfermarktStopError";
+const firstLine = (err) => String(err.message).split("\n")[0];
 
 // Parse one page of the most-valuable list into player stubs.
 function parseList(html) {
@@ -71,9 +79,9 @@ async function discoverByNation(
       try {
         html = await client.listMostValuable(landId, page, { positionId });
       } catch (err) {
-        if (err.name === "TransfermarktStopError") throw err;
+        if (isStop(err)) throw err;
         failedPositions.push(positionId);
-        console.warn(`[tm]   ! position ${positionId} page ${page}: ${err.message.split("\n")[0]}`);
+        console.warn(`[tm]   ! position ${positionId} page ${page}: ${firstLine(err)}`);
         break;
       }
       const stubs = parseList(html);
@@ -89,10 +97,53 @@ async function discoverByNation(
   return { stubs: [...byId.values()], failedPositions };
 }
 
+// Walk every club squad of the given TM competitions, keeping Moroccan citizens. Returns
+// { stubs, failed } (failed: competitions/clubs that broke off); a stop error propagates.
+// A squad row's club column is the club a player joined *from*, so each stub takes its
+// club from the competition page instead. `client` must expose competitionPage(code,
+// season) and squadPage(clubId, season) -> html. onProgress(code, clubName, uniqueSoFar).
+async function discoverBySquads(
+  client,
+  { competitions = SQUAD_COMPETITIONS, season = currentSeason().startYear, onProgress } = {},
+) {
+  const byId = new Map();
+  const failed = [];
+  const attempt = async (label, fn) => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (isStop(err)) throw err;
+      failed.push(label);
+      console.warn(`[tm]   ! ${label}: ${firstLine(err)}`);
+      return null;
+    }
+  };
+  for (const code of competitions) {
+    const clubs = await attempt(code, async () => {
+      const found = parseLeagueClubLinks(await client.competitionPage(code, season));
+      if (!found.length) throw new Error("no clubs on the competition page (layout changed?)");
+      return found;
+    });
+    for (const club of clubs ?? []) {
+      await attempt(club.name, async () => {
+        const stubs = parseList(await client.squadPage(club.tmId, season));
+        if (!stubs.length) console.warn(`[tm]   ${club.name}: empty squad page`);
+        for (const s of stubs) {
+          if (s.citizenships.includes("Morocco")) byId.set(s.tmId, { ...s, clubName: club.name });
+        }
+      });
+      if (onProgress) onProgress(code, club.name, byId.size);
+    }
+  }
+  return { stubs: [...byId.values()], failed };
+}
+
 module.exports = {
   parseList,
   parseLastPage,
   discoverByNation,
+  discoverBySquads,
+  SQUAD_COMPETITIONS,
   MOROCCO_LAND_ID,
   TM_POSITION_IDS,
 };

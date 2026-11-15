@@ -48,6 +48,27 @@ describe("TransfermarktClient", () => {
     expect(calls).toHaveLength(2); // one search, one profile
   });
 
+  it("competitionPage() and squadPage() build season-scoped URLs", async () => {
+    const { impl, calls } = fakeFetch({
+      wettbewerb: "competition-mar1.html",
+      kader: "squad-kacm.html",
+    });
+    const c = client(impl);
+    await c.competitionPage("MAR1", 2026);
+    await c.squadPage("1234", 2026);
+    expect(calls).toEqual([
+      "https://www.transfermarkt.com/x/startseite/wettbewerb/MAR1/plus/?saison_id=2026",
+      "https://www.transfermarkt.com/x/kader/verein/1234/saison_id/2026/plus/1",
+    ]);
+  });
+
+  it("rejects URL segments that could reshape the path", () => {
+    const c = client(async () => "");
+    expect(() => c.competitionPage("MAR1/../x", 2026)).toThrow(/competition code/);
+    expect(() => c.squadPage("12?x=1", 2026)).toThrow(/club id/);
+    expect(() => c.squadPage("12", "26/27")).toThrow(/season/);
+  });
+
   it("search() rejects an empty query", async () => {
     await expect(client(async () => "").search("  ")).rejects.toThrow(/non-empty/);
   });

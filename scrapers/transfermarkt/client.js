@@ -5,6 +5,19 @@ const BASE = "https://www.transfermarkt.com";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isRefusal = (err) => err?.status === 403 || err?.status === 429;
 
+// Path segments we interpolate into URLs: reject anything that could reshape the path.
+function checkSegment(value, pattern, what) {
+  if (!pattern.test(String(value))) throw new Error(`invalid ${what}: ${JSON.stringify(value)}`);
+  return value;
+}
+
+// A competition's overview page; its first table links every club in the league.
+function competitionUrl(code, season, base = BASE) {
+  checkSegment(code, /^[A-Z0-9]{2,6}$/, "competition code");
+  checkSegment(season, /^\d{4}$/, "season");
+  return `${base}/x/startseite/wettbewerb/${code}/plus/?saison_id=${season}`;
+}
+
 // Thrown when Transfermarkt keeps refusing us (403/429 after retries): callers stop the
 // run rather than grinding through hundreds of refused requests.
 class TransfermarktStopError extends Error {
@@ -87,6 +100,19 @@ class TransfermarktClient {
     return this._get(url);
   }
 
+  // Fetch a competition's overview page (raw HTML) for a season (TM's start year).
+  competitionPage(code, season) {
+    return this._get(competitionUrl(code, season, this.base));
+  }
+
+  // Fetch a club's squad page (raw HTML). Its rows share the most-valuable list's layout
+  // but include players without a market value.
+  squadPage(clubId, season) {
+    checkSegment(clubId, /^\d+$/, "club id");
+    checkSegment(season, /^\d{4}$/, "season");
+    return this._get(`${this.base}/x/kader/verein/${clubId}/saison_id/${season}/plus/1`);
+  }
+
   // Convenience: search by name and enrich the top result. Returns null if none.
   async findPlayer(name) {
     const results = await this.search(name);
@@ -96,4 +122,4 @@ class TransfermarktClient {
   }
 }
 
-module.exports = { TransfermarktClient, TransfermarktStopError, BASE };
+module.exports = { TransfermarktClient, TransfermarktStopError, BASE, competitionUrl };

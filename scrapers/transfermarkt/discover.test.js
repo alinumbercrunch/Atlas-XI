@@ -1,6 +1,12 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { parseList, parseLastPage, discoverByNation, TM_POSITION_IDS } from "./discover.js";
+import {
+  parseList,
+  parseLastPage,
+  discoverByNation,
+  discoverBySquads,
+  TM_POSITION_IDS,
+} from "./discover.js";
 
 const fx = (name) =>
   readFileSync(join(process.cwd(), "scrapers", "transfermarkt", "__fixtures__", name), "utf8");
@@ -84,5 +90,52 @@ describe("discoverByNation", () => {
       },
     };
     await expect(discoverByNation(refusing)).rejects.toThrow("refused");
+  });
+});
+
+describe("discoverBySquads", () => {
+  const competition = fx("competition-mar1.html");
+  const squad = fx("squad-kacm.html");
+  const squadClient = (squadPage) => ({ competitionPage: async () => competition, squadPage });
+
+  it("walks every club's squad and keeps Moroccans, valued or not", async () => {
+    const calls = [];
+    const { stubs, failed } = await discoverBySquads(
+      squadClient(async (clubId, season) => {
+        calls.push([clubId, season]);
+        return clubId === "4697" ? squad : "<html></html>"; // KACM Marrakech
+      }),
+      { season: 2026 },
+    );
+    expect(failed).toEqual([]);
+    expect(calls).toHaveLength(16);
+    expect(calls.every(([, season]) => season === 2026)).toBe(true);
+    expect(stubs.every((s) => s.citizenships.includes("Morocco"))).toBe(true);
+    expect(stubs.find((s) => s.name === "Aboubacar Camara")).toBeUndefined(); // Guinea/France
+    expect(stubs.find((s) => s.name === "Anass Rachak")).toMatchObject({
+      marketValue: null, // the player the value lists never show
+      position: "GK",
+      clubName: "KACM Marrakech", // not the row's "joined from" club
+    });
+    expect(stubs.every((s) => s.clubName === "KACM Marrakech")).toBe(true);
+  });
+
+  it("reports a failed club and an empty competition page; a refusal propagates", async () => {
+    const flaky = squadClient(async (clubId) => {
+      if (clubId === "6371") throw new Error("502 Bad Gateway"); // FUS Rabat
+      return clubId === "4697" ? squad : "<html></html>";
+    });
+    const { stubs, failed } = await discoverBySquads(flaky, { season: 2026 });
+    expect(failed).toEqual(["FUS Rabat"]);
+    expect(stubs.length).toBeGreaterThan(20); // the other clubs still count
+
+    const empty = { competitionPage: async () => "<html></html>", squadPage: vi.fn() };
+    expect((await discoverBySquads(empty, { season: 2026 })).failed).toEqual(["MAR1"]);
+    expect(empty.squadPage).not.toHaveBeenCalled();
+
+    const refusing = squadClient(async () => {
+      throw Object.assign(new Error("refused"), { name: "TransfermarktStopError" });
+    });
+    await expect(discoverBySquads(refusing, { season: 2026 })).rejects.toThrow("refused");
   });
 });

@@ -16,8 +16,10 @@ minutes-weighted, league-adjusted rating. Two views: **Best XI** and **Browse & 
   rolls over July 1, `SEASON=2025|25/26` overrides; **never hardcode a season**), `userAgent.js` (Chrome UA), `env.js` (`envNumber`: validated numeric env vars — use it, never bare `Number(process.env.X)`).
 - `scrapers/transfermarkt/` — fetch + cheerio. `parse.js` (profile/search parsers), `eligibility.js` (pure 3-state
   classifier), `client.js` (throttled `TransfermarktClient`, injectable `fetchImpl`), `discover.js` (Morocco most-valuable
-  list, land_id=107, walked **per position** — one list is capped at 500 players, which cut off everyone < €200k), `ingest.js` (upsert players + clubs), `competitions.js` (authoritative
-  club→league map from TM competition pages, `npm run tm:clubs`), `run.js` (orchestrator, `npm run tm:discover`),
+  list, land_id=107, walked **per position** — one list is capped at 500 players, which cut off everyone < €200k;
+  plus every **Botola squad** (`SQUAD_COMPETITIONS`) — the value lists skip players with **no market value**), `ingest.js` (upsert players + clubs), `competitions.js` (authoritative
+  club→league map from TM competition pages, **every tracked league incl. Botola** — SofaScore spells clubs
+  differently, e.g. "Fath Union Sport" vs TM "FUS Rabat", so match-derived mapping can't label TM clubs; `npm run tm:clubs`), `run.js` (orchestrator, `npm run tm:discover`),
   `__fixtures__/` (real saved TM pages).
 - `scrapers/sofascore/` — **Playwright**. `client.js` (`SofascoreClient`), `parse.js` (search/events/stats),
   `match.js` (accent-aware name+club matcher), `ingest.js` (matches + player_match_stats), `run.js`
@@ -96,7 +98,8 @@ framing, Permissions-Policy, no CORS). So **never add inline `<script>`/`<style>
 - **Transfermarkt works with plain fetch** — use `lib/fetchWithHeaders.js` + `lib/parseHtml.js`, not Playwright.
   Discovery runs **at most weekly** (`schema_meta.tm_discovered_at`); new players get a profile fetch, known ones
   are updated from the list (club, value) and re-fetch their profile only when > 14 days old (≤ 400/run). A
-  profile page has **no club** — only list stubs do, so never refresh profiles outside a discovery pass. A
+  profile page has **no club** — only list/squad stubs do, so never refresh profiles outside a discovery pass. A
+  squad row's club column is the club a player joined _from_; the club comes from the competition page. A
   persistent 403/429 → `TransfermarktStopError` stops the run (`fetchWithHeaders` errors carry `err.status`).
 - **SofaScore API host is `www.sofascore.com/api/v1`** — `api.sofascore.com` answers 403 (Varnish JSON) since
   ~Oct 2026. A 403 _JSON_ body is SofaScore refusing, not a Cloudflare challenge. **Photos come from
@@ -131,7 +134,7 @@ Status line below. Keep it current so it stays trustworthy; don't let it drift f
 
 **All 6 phases ✅** — SofaScore access · schema+seed · TM discovery+eligibility · SofaScore stats · rating engine+Best XI ·
 ETL orchestration · Astro frontend (Best XI + Browse). Plus: auto season rollover, detailed position stats
-(player card + Browse sort), low-profile incremental scraping, per-match made/total columns in the match log, value-independent TM discovery, public site on Cloudflare Pages with strict security headers and credited Wikimedia Commons photos. 188 tests. Tooling: ESLint, Prettier, Husky, Vitest.
+(player card + Browse sort), low-profile incremental scraping, per-match made/total columns in the match log, value-independent TM discovery (incl. Botola squads: players without a market value), public site on Cloudflare Pages with strict security headers and credited Wikimedia Commons photos. 199 tests. Tooling: ESLint, Prettier, Husky, Vitest.
 **Run it:** `npm run etl` (populate: discover → stats → history → clubmap → rate → images → photos) → `npm run web:build` (or `web:dev`).
 Browse labels a player by his **current club's league** (TM competition map); score still reflects actual minutes.
 **v1 is feature-complete.** Likely next work: a full data populate (long scrape), tuning coefficients/baseline/K,

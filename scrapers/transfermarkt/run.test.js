@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { getDb, initSchema } from "../../db/index.js";
 import { seed } from "../../db/seed.js";
 import { createRequire } from "node:module";
@@ -5,13 +7,22 @@ import { run, planEnrichment, applyListUpdates } from "./run.js";
 
 // The CommonJS instance run.js itself requires (an ESM import would be a second copy,
 // with a different error class identity).
-const { TransfermarktClient, TransfermarktStopError } = createRequire(import.meta.url)(
-  "./client.js",
-);
+const require = createRequire(import.meta.url);
+const { TransfermarktClient, TransfermarktStopError } = require("./client.js");
+const { parseProfile } = require("./parse.js");
 
 const now = Date.parse("2026-10-25T12:00:00Z");
 const daysAgo = (d) => new Date(now - d * 86400e3).toISOString();
 const stub = (tmId, extra = {}) => ({ tmId, name: `P${tmId}`, slug: `p-${tmId}`, ...extra });
+const fx = (name) =>
+  readFileSync(join(process.cwd(), "scrapers", "transfermarkt", "__fixtures__", name), "utf8");
+// A Transfermarkt client whose lists and squads are all empty, unless overridden.
+const tmClient = (overrides = {}) => ({
+  listMostValuable: async () => "<html></html>",
+  competitionPage: async () => fx("competition-mar1.html"),
+  squadPage: async () => "<html></html>",
+  ...overrides,
+});
 
 describe("planEnrichment", () => {
   it("fetches new players and stale profiles; list-updates the rest", () => {
@@ -90,12 +101,12 @@ describe("run (weekly gate + refusal)", () => {
 
   it("keeps discovery due when a position's list failed", async () => {
     const db = freshDb();
-    const client = {
+    const client = tmClient({
       listMostValuable: async (_land, _page, { positionId }) => {
         if (positionId === 3) throw new Error("502 Bad Gateway");
         return "<html></html>"; // empty lists: nothing to enrich
       },
-    };
+    });
     const counts = await run({ db, client, now });
     expect(counts.incomplete).toEqual([3]);
     expect(db.prepare("SELECT value FROM schema_meta WHERE key = 'tm_discovered_at'").get()).toBe(
@@ -106,8 +117,7 @@ describe("run (weekly gate + refusal)", () => {
 
   it("records a completed discovery", async () => {
     const db = freshDb();
-    const client = { listMostValuable: async () => "<html></html>" };
-    await run({ db, client, now });
+    await run({ db, client: tmClient(), now });
     expect(
       db.prepare("SELECT value FROM schema_meta WHERE key = 'tm_discovered_at'").get(),
     ).toEqual({ value: new Date(now).toISOString() });
@@ -116,16 +126,40 @@ describe("run (weekly gate + refusal)", () => {
 
   it("stops on a refusal and leaves discovery due for next time", async () => {
     const db = freshDb();
-    const client = {
+    const client = tmClient({
       listMostValuable: async () => {
         throw new TransfermarktStopError("Transfermarkt refused us (403)");
       },
-    };
+    });
     const counts = await run({ db, client, now });
     expect(counts.stopped).toBe("blocked");
     expect(db.prepare("SELECT value FROM schema_meta WHERE key = 'tm_discovered_at'").get()).toBe(
       undefined,
     );
+    db.close();
+  });
+});
+
+describe("run (Botola squads)", () => {
+  it("adds squad players without a market value, at the squad's own club", async () => {
+    const db = initSchema(getDb(":memory:"));
+    seed(db);
+    const profile = parseProfile(fx("profile-eligible.html"));
+    const client = tmClient({
+      squadPage: async (clubId) => (clubId === "4697" ? fx("squad-kacm.html") : "<html></html>"),
+      fetchProfile: async (slug, tmId) => ({ ...profile, tmId, slug }),
+    });
+    const counts = await run({ db, client, now });
+    expect(counts.incomplete).toBeUndefined();
+    expect(counts.eligible).toBeGreaterThan(20);
+    expect(
+      db
+        .prepare(
+          `SELECT c.name club FROM players p JOIN clubs c ON c.id = p.club_id
+           WHERE p.transfermarkt_id = '1410532'`, // Anass Rachak: no market value
+        )
+        .get(),
+    ).toEqual({ club: "KACM Marrakech" });
     db.close();
   });
 });

@@ -1,7 +1,8 @@
 // Phase 2 orchestrator: discover Moroccan-eligible candidates on Transfermarkt,
 // enrich each profile, classify eligibility (honoring overrides), and upsert to SQLite.
 //
-// Low-profile by design: discovery (~40 list pages, one list per position) runs at most
+// Low-profile by design: discovery (~40 list pages, one list per position, plus ~17
+// Botola pages for the players without a market value, whom the lists skip) runs at most
 // weekly. New players get their profile fetched; known players are updated from the
 // list (club, market value) and only re-fetch their profile (caps → eligibility) once
 // it is PROFILE_MAX_AGE_DAYS old, stalest first, capped per run. A persistent 403/429
@@ -14,7 +15,7 @@
 const { getDb, initSchema } = require("../../db");
 const { seed } = require("../../db/seed");
 const { TransfermarktClient, TransfermarktStopError } = require("./client");
-const { discoverByNation, MOROCCO_LAND_ID } = require("./discover");
+const { discoverByNation, discoverBySquads, MOROCCO_LAND_ID } = require("./discover");
 const { classifyEligibility } = require("./eligibility");
 const { ingestPlayer, findOrCreateClub } = require("./ingest");
 const { envNumber } = require("../../lib/env");
@@ -95,11 +96,18 @@ async function run({
   const counts = { eligible: 0, review: 0, excluded: 0, failed: 0, listUpdated: 0 };
   try {
     console.log("[tm] discovering Moroccan-eligible candidates (one list per position)…");
-    const { stubs, failedPositions } = await discoverByNation(client, {
+    const nation = await discoverByNation(client, {
       landId: MOROCCO_LAND_ID,
       maxPages,
       onProgress: (pos, page, n) => console.log(`[tm]   position ${pos} page ${page} — ${n}`),
     });
+    console.log("[tm] walking Botola squads (players without a market value)…");
+    const squads = await discoverBySquads(client, {
+      onProgress: (code, club, n) => console.log(`[tm]   ${code} ${club} — ${n}`),
+    });
+    // De-duplicate by tmId; a squad stub wins, its club being the squad's own.
+    const stubs = [...new Map([...nation.stubs, ...squads.stubs].map((s) => [s.tmId, s])).values()];
+    const failed = [...nation.failedPositions, ...squads.failed];
 
     const known = new Map(
       db
@@ -126,8 +134,8 @@ async function run({
       }
       if (++done % 25 === 0) console.log(`[tm]   ${done}/${profiles.length} profiles…`);
     }
-    if (failedPositions.length) {
-      counts.incomplete = failedPositions; // discovery stays due, so the next run retries
+    if (failed.length) {
+      counts.incomplete = failed; // discovery stays due, so the next run retries
     } else {
       db.prepare(
         `INSERT INTO schema_meta (key, value) VALUES (?, ?)
